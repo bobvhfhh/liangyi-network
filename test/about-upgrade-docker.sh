@@ -8,7 +8,7 @@ source_dir=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd -P)
 [[ $(id -u) != 0 ]] || { printf '%s\n' 'Run as a non-root Docker user.' >&2; exit 1; }
 docker info > /dev/null
 [[ $(docker info --format '{{json .SecurityOptions}}') != *rootless* ]]
-! docker ps -aq --filter label=com.docker.compose.project=cloudflare-panel-hardened | grep -q .
+[[ -z $(docker ps -aq --filter label=com.docker.compose.project=cloudflare-panel-hardened) ]] || { printf '%s\n' 'The integration suite requires an unused Compose project.' >&2; exit 1; }
 
 suite_dir=$(mktemp -d)
 installation="$suite_dir/installation"
@@ -22,7 +22,8 @@ version_commit=$(git -C "$source_dir" log -1 --format=%H -- package.json)
 baseline=$(git -C "$source_dir" rev-parse "$version_commit^")
 git init --bare -q "$local_upstream"
 git -C "$source_dir" push --quiet "$local_upstream" "$baseline:refs/heads/main"
-git clone --quiet --branch main "$local_upstream" "$installation"
+git clone --quiet --depth 1 --branch main "file://$local_upstream" "$installation"
+[[ $(git -C "$installation" rev-parse --is-shallow-repository) == true ]]
 git -C "$installation" config user.name 'Upgrade integration fixture'
 git -C "$installation" config user.email 'upgrade-fixture@example.invalid'
 git -C "$installation" remote set-url origin https://github.com/bobvhfhh/liangyi-network.git
@@ -142,10 +143,26 @@ bash "$evidence/upgrade-local.sh" > "$evidence/first-upgrade.log" 2>&1
 assert_management local
 assert_backup
 printf '%s\n' 'ok: first manual upgrade preserves installer ownership and readable backup'
-sleep 1
+
+# Take a snapshot while a committed row is still in the WAL. Only this
+# upgrade requires sidecars, regardless of how the panel handles shutdown.
+bash scripts/panel.sh stop > /dev/null
+docker compose "${compose_args[@]}" run --rm -T --no-deps --entrypoint node panel --input-type=module - <<'NODE'
+import { readFileSync, writeFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+const path = "/data/panel.sqlite";
+const db = new DatabaseSync(path);
+db.exec("PRAGMA journal_mode=WAL; PRAGMA wal_checkpoint(TRUNCATE); PRAGMA wal_autocheckpoint=0");
+db.exec("CREATE TABLE wal_fixture AS SELECT 'from-wal' AS value");
+const snapshot = [path, path + "-wal", path + "-shm"].map(file => [file, readFileSync(file)]);
+db.close();
+for (const [file, bytes] of snapshot) writeFileSync(file, bytes, { mode: 0o600 });
+NODE
 bash "$evidence/upgrade-local.sh" > "$evidence/repeat-upgrade.log" 2>&1
 assert_management local
 assert_backup
+restore_backup=$(find "$PWD/backups" -mindepth 1 -maxdepth 1 -type d | sort | tail -1)
+[[ -s "$restore_backup/data/panel.sqlite-wal" && -s "$restore_backup/data/panel.sqlite-shm" ]] || { printf '%s\n' 'Missing WAL fixture in the repeat-upgrade backup.' >&2; exit 1; }
 printf '%s\n' 'ok: repeated manual upgrade accepts the existing untracked backup directory'
 sleep 1
 command git remote set-url origin https://github.com/baize-projects/network.git
@@ -173,23 +190,23 @@ if (cd "$tracked_installation" && bash -x "$evidence/upgrade-local.sh") > "$evid
   printf '%s\n' 'tracked backups should fail the manual preflight' >&2; exit 1
 fi
 grep -q 'git ls-files -- compose.override.yaml compose.override.yml backups' "$evidence/tracked-backup.log"
-! grep -qE 'git fetch|docker compose|panel.sh stop' "$evidence/tracked-backup.log"
+if grep -qE 'git fetch|docker compose|panel.sh stop' "$evidence/tracked-backup.log"; then exit 1; fi
 printf '%s\n' 'ok: tracked backups stop before fetch/backup/shutdown'
 
 # Restore an actual backup into the original volumes before the old image is
 # restarted. The changed row proves the restored database is the backup.
 bash scripts/panel.sh stop > /dev/null
-restore_backup=$(find "$PWD/backups" -mindepth 1 -maxdepth 1 -type d | sort | tail -1)
 docker compose "${compose_args[@]}" run --rm --no-deps --entrypoint node panel --input-type=module -e 'import { DatabaseSync } from "node:sqlite"; const db=new DatabaseSync("/data/panel.sqlite"); db.exec("UPDATE upgrade_fixture SET value=\u0027after-upgrade\u0027"); db.close();'
-docker compose "${compose_args[@]}" run --rm --no-deps --user 0 --cap-add DAC_OVERRIDE --cap-add CHOWN --entrypoint /bin/sh -v "$restore_backup:/backup:ro" panel -c 'set -eu; printf stale >/data/panel.sqlite-wal; printf stale >/data/panel.sqlite-shm; rm -f /data/panel.sqlite-wal /data/panel.sqlite-shm; cp /backup/data/panel.sqlite /data/panel.sqlite; for suffix in -wal -shm; do if [ -f "/backup/data/panel.sqlite$suffix" ]; then cp "/backup/data/panel.sqlite$suffix" "/data/panel.sqlite$suffix"; else test ! -e "/data/panel.sqlite$suffix"; fi; done; cp /backup/key/secret.key /run/panel-key/secret.key; for path in /data/panel.sqlite /data/panel.sqlite-wal /data/panel.sqlite-shm /run/panel-key/secret.key; do if [ -e "$path" ]; then chown 1000:1000 "$path"; chmod 600 "$path"; fi; done'
+docker compose "${compose_args[@]}" run --rm --no-deps --user 0 --cap-add DAC_OVERRIDE --cap-add CHOWN --cap-add FOWNER --entrypoint /bin/sh -v "$restore_backup:/backup:ro" panel -c 'set -eu; printf stale >/data/panel.sqlite-wal; printf stale >/data/panel.sqlite-shm; rm -f /data/panel.sqlite-wal /data/panel.sqlite-shm; cp /backup/data/panel.sqlite /data/panel.sqlite; for suffix in -wal -shm; do if [ -f "/backup/data/panel.sqlite$suffix" ]; then cp "/backup/data/panel.sqlite$suffix" "/data/panel.sqlite$suffix"; else test ! -e "/data/panel.sqlite$suffix"; fi; done; cp /backup/key/secret.key /run/panel-key/secret.key; for path in /data/panel.sqlite /data/panel.sqlite-wal /data/panel.sqlite-shm /run/panel-key/secret.key; do if [ -e "$path" ]; then chown 1000:1000 "$path"; chmod 600 "$path"; fi; done'
+docker compose "${compose_args[@]}" run --rm --no-deps --user 0 --cap-add DAC_OVERRIDE --entrypoint /bin/sh -v "$restore_backup:/backup:ro" panel -c 'cmp /data/panel.sqlite-wal /backup/data/panel.sqlite-wal && cmp /data/panel.sqlite-shm /backup/data/panel.sqlite-shm'
 
 cp "$evidence/old.env.image" .env.image.previous
 bash "$evidence/rollback-local.sh" > "$evidence/local-rollback.log" 2>&1
 assert_management local
 cmp .env.image "$evidence/old.env.image"
-docker compose "${compose_args[@]}" exec -T panel node --input-type=module -e 'import assert from "node:assert/strict"; import { DatabaseSync } from "node:sqlite"; const db=new DatabaseSync("/data/panel.sqlite"); assert.equal(db.prepare("SELECT value FROM upgrade_fixture").get().value,"before-upgrade"); db.close();'
+docker compose "${compose_args[@]}" exec -T panel node --input-type=module -e 'import assert from "node:assert/strict"; import { DatabaseSync } from "node:sqlite"; const db=new DatabaseSync("/data/panel.sqlite"); assert.equal(db.prepare("SELECT value FROM upgrade_fixture").get().value,"before-upgrade"); assert.equal(db.prepare("SELECT value FROM wal_fixture").get().value,"from-wal"); db.close();'
 docker compose "${compose_args[@]}" exec -T panel cat /run/panel-key/secret.key | cmp - "$restore_backup/key/secret.key"
-printf '%s\n' 'ok: local rollback preserves installer ownership'
+printf '%s\n' 'ok: local rollback restores the database, WAL-only row, sidecars, key and installer ownership'
 cp "$evidence/new.env.image" .env.image
 bash scripts/panel.sh start > "$evidence/start-new.log" 2>&1
 
@@ -205,7 +222,7 @@ fail() { printf '%s\n' "$1" >&2; return 1; }
 if source "$evidence/probe.sh" > "$evidence/probe.log" 2>&1; then
   printf '%s\n' 'inline env_file should have failed the preflight' >&2; exit 1
 fi
-! grep -q fixture-inline-key "$evidence/probe.log"
+if grep -q fixture-inline-key "$evidence/probe.log"; then exit 1; fi
 bash scripts/panel.sh status > /dev/null
 printf '%s\n' 'ok: real Compose env_file injection fails preflight without leaking the secret'
 
@@ -241,8 +258,6 @@ bash "$evidence/upgrade-public.sh" > "$evidence/public-upgrade.log" 2>&1
 assert_management public
 assert_backup
 cp "$evidence/old.env.image" .env.image.previous
-cp .env.image .env.image.before-rollback
-cp .env.image.previous .env.image
 bash "$evidence/rollback-public.sh" > "$evidence/public-rollback.log" 2>&1
 assert_management public
 cmp .env.image "$evidence/old.env.image"
@@ -255,7 +270,7 @@ printf '%s\n' 'ok: public upgrade and rollback preserve project, overlay, overri
 compose_args=(--project-directory "$PWD" -p cloudflare-panel-hardened --env-file "$PWD/.env.image" --env-file "$PWD/.env.install" -f "$PWD/compose.yaml")
 docker compose "${compose_args[@]}" stop panel proxy > /dev/null
 mkdir -m 755 "$evidence/host-key"
-docker compose "${compose_args[@]}" run --rm --no-deps --user 0 --cap-add DAC_OVERRIDE --cap-add CHOWN --entrypoint /bin/sh -v "$evidence/host-key:/host-key" panel -c 'set -eu; cp /run/panel-key/secret.key /host-key/original; chown 1000:1000 /host-key/original; chmod 400 /host-key/original; ln -s original /host-key/current'
+docker compose "${compose_args[@]}" run --rm --no-deps --user 0 --cap-add DAC_OVERRIDE --cap-add CHOWN --entrypoint /bin/sh -v "$evidence/host-key:/host-key" panel -c 'set -eu; cp /run/panel-key/secret.key /host-key/original; chmod 400 /host-key/original; chown 1000:1000 /host-key/original; ln -s original /host-key/current'
 cat > "$evidence/custom.yaml" <<EOF
 services:
   panel:
