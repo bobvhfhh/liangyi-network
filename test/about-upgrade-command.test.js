@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
@@ -9,6 +9,7 @@ import test from "node:test";
 import { upgradeCommand } from "../src/services/about-service.js";
 
 const targetRevision = "0123456789abcdef0123456789abcdef01234567";
+const fixtureImage = `sha256:${"a".repeat(64)}`;
 
 function bashPath() {
   if (process.platform !== "win32") return "/bin/bash";
@@ -34,7 +35,7 @@ function fixture(t, overrides = {}) {
   mkdirSync(bin);
   mkdirSync(scripts);
   mkdirSync(join(root, ".git"));
-  writeFileSync(join(root, ".env.image"), "PANEL_IMAGE=sha256:fixture\n");
+  writeFileSync(join(root, ".env.image"), `PANEL_IMAGE=${fixtureImage}\n`);
   writeFileSync(join(root, "compose.yaml"), "services:\n  panel:\n    environment:\n      SECRET_KEY_PATH: /run/panel-key/secret.key\n");
   writeFileSync(join(root, "compose.https.yaml"), "services: {}\n");
   writeFileSync(join(root, "panel.env"), "");
@@ -80,6 +81,11 @@ esac
   const dockerScript = `#!/bin/sh
 printf 'docker %s\\n' "$*" >> "$UPGRADE_LOG"
 printf 'owner=%s\\n' "\${PANEL_INSTALL_OWNER:-}" >> "$UPGRADE_LOG"
+printf 'panel_image=%s\\n' "\${PANEL_IMAGE:-}" >> "$UPGRADE_LOG"
+if [ "$1" = image ] && [ "$2" = inspect ]; then
+  [ "\${FIXTURE_MISSING_PIN:-}" != true ] || exit 1
+  exit 0
+fi
 mount=''
 previous=''
 for argument do
@@ -136,6 +142,7 @@ esac
   return {
     root,
     log,
+    imagePin: fixtureImage,
     env: {
       ...process.env,
       FIXTURE_BIN: bin,
@@ -162,7 +169,8 @@ function runUpgrade(fixtureValue) {
 }
 
 test("installer upgrade creates a verified backup before merging and restarting", (t) => {
-  const testFixture = fixture(t, { FIXTURE_WITH_WAL: true });
+  const hostImageOverride = `sha256:${"f".repeat(64)}`;
+  const testFixture = fixture(t, { FIXTURE_WITH_WAL: true, PANEL_IMAGE: hostImageOverride });
 
   const result = runUpgrade(testFixture);
 
@@ -174,7 +182,7 @@ test("installer upgrade creates a verified backup before merging and restarting"
   assert.equal(readFileSync(join(backup, "data", "panel.sqlite-wal"), "utf8"), "wal fixture\n");
   assert.equal(readFileSync(join(backup, "data", "panel.sqlite-shm"), "utf8"), "shm fixture\n");
   assert.equal(readFileSync(join(backup, "key", "secret.key"), "utf8"), "volume secret fixture\n");
-  assert.equal(readFileSync(join(backup, ".env.image"), "utf8"), "PANEL_IMAGE=sha256:fixture\n");
+  assert.equal(readFileSync(join(backup, ".env.image"), "utf8"), `PANEL_IMAGE=${testFixture.imagePin}\n`);
   assert.equal(readFileSync(join(backup, ".env.install"), "utf8"), "PANEL_INSTALL_MODE=local\n");
   const log = readFileSync(testFixture.log, "utf8");
   const orderedSteps = ["git fetch", "--entrypoint /bin/sh panel -c", "panel stop", "run --rm --no-deps --user 0", "git merge --ff-only", "build", "panel start", "panel apply"];
@@ -185,9 +193,16 @@ test("installer upgrade creates a verified backup before merging and restarting"
     previousIndex = index;
   }
   assert.match(log, /git remote get-url publication/);
+  const pinCheck = log.indexOf(`docker image inspect ${testFixture.imagePin}\n`);
+  assert.ok(pinCheck >= 0);
+  assert.ok(pinCheck < log.indexOf("git fetch"));
+  assert.doesNotMatch(log, new RegExp(hostImageOverride));
+  assert.ok(log.split("\n").filter((line) => line.startsWith("panel_image=")).every((line) => line === `panel_image=${testFixture.imagePin}`));
   const physicalRoot = execFileSync(bashPath(), ["-c", "pwd -P"], { cwd: testFixture.root, encoding: "utf8" }).trim();
   const expectedOwner = createHash("sha256").update(physicalRoot).digest("hex");
-  assert.deepEqual(log.split("\n").filter((line) => line.startsWith("owner=")), [`owner=${expectedOwner}`, `owner=${expectedOwner}`]);
+  const dockerOwners = log.split("\n").filter((line) => line.startsWith("owner="));
+  assert.equal(dockerOwners.length, 3);
+  assert.ok(dockerOwners.every((line) => line === `owner=${expectedOwner}`));
   for (const command of ["stop", "start", "apply"]) {
     assert.ok(log.includes(`panel ${command} owner=${expectedOwner}\n`));
   }
@@ -198,6 +213,42 @@ test("installer upgrade creates a verified backup before merging and restarting"
     assert.equal(statSync(join(backup, "data", "panel.sqlite-wal")).mode & 0o777, 0o600);
     assert.equal(statSync(join(backup, "data", "panel.sqlite-shm")).mode & 0o777, 0o600);
   }
+});
+
+test("installer upgrade rejects an unavailable image pin before fetch, backup, or shutdown", (t) => {
+  const unavailableImage = `sha256:${"b".repeat(64)}`;
+  const testFixture = fixture(t, {
+    FIXTURE_MISSING_PIN: "true",
+    PANEL_IMAGE: `sha256:${"f".repeat(64)}`,
+  });
+  writeFileSync(join(testFixture.root, ".env.image"), `PANEL_IMAGE=${unavailableImage}\n`);
+
+  const result = runUpgrade(testFixture);
+
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /固定镜像不可用/);
+  const log = readFileSync(testFixture.log, "utf8");
+  assert.match(log, new RegExp(`docker image inspect ${unavailableImage}\\n`));
+  assert.doesNotMatch(log, /git fetch|docker compose|panel stop|git merge|build/);
+  assert.equal(readdirSync(testFixture.root).includes("backups"), false);
+  assert.equal(readFileSync(join(testFixture.root, ".env.image"), "utf8"), `PANEL_IMAGE=${unavailableImage}\n`);
+});
+
+test("installer upgrade rejects a symlink image pin before fetch, backup, or shutdown", {
+  skip: process.platform === "win32",
+}, (t) => {
+  const testFixture = fixture(t);
+  writeFileSync(join(testFixture.root, ".env.image.target"), `PANEL_IMAGE=${fixtureImage}\n`);
+  rmSync(join(testFixture.root, ".env.image"));
+  symlinkSync(".env.image.target", join(testFixture.root, ".env.image"));
+
+  const result = runUpgrade(testFixture);
+
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /普通文件/);
+  const log = readFileSync(testFixture.log, "utf8");
+  assert.doesNotMatch(log, /docker image inspect|git fetch|docker compose|panel stop|git merge|build/);
+  assert.equal(readdirSync(testFixture.root).includes("backups"), false);
 });
 
 test("public installer backup runs with the HTTPS Compose override", (t) => {

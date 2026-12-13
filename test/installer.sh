@@ -655,18 +655,11 @@ with tempfile.TemporaryDirectory(prefix='panel-installer-fixture-') as temporary
     state['images'] = {}
     save_daemon_state(target, state)
     target[1].unlink()
-    result = subprocess.run(['bash', str(target[0] / 'scripts/install.sh')], cwd=target[0],
-                            env=dict(target[2], FIXTURE_MISSING_IMAGE='true'), input='',
-                            capture_output=True, text=True, timeout=30)
-    output = result.stdout + result.stderr
-    if result.returncode == 0:
-        assert '服务已就绪' in output
-        assert sum(row['args'][:1] == ['build'] for row in records(target[1])) == 1
-        assert image in daemon_state(target)['images']
-    else:
-        assert 'sh scripts/build-hardened.sh' in output, output
-        assert '服务已就绪' not in output
-    ok('missing local image rebuilds from the saved source or gives the exact recovery command')
+    output = run(target, overrides={'FIXTURE_MISSING_IMAGE': 'true'})
+    assert '服务已就绪' in output, output
+    assert sum(row['args'][:1] == ['build'] for row in records(target[1])) == 1
+    assert image in daemon_state(target)['images']
+    ok('missing local image rebuilds through the explicit installer recovery option')
 
     target = fixture('missing-image-build-failure')
     run(target, ['--local'])

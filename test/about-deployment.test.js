@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 
 const deployment = readFileSync(new URL("../DEPLOYMENT.md", import.meta.url), "utf8").replaceAll("\r\n", "\n");
+const installedImage = `sha256:${"a".repeat(64)}`;
+const builtImage = `sha256:${"b".repeat(64)}`;
 
 function bashPath() {
   if (process.platform !== "win32") return "/bin/bash";
@@ -56,7 +58,7 @@ function fixture(t) {
   writeFileSync(join(repository, "compose.yaml"), "services: {}\n");
   writeFileSync(join(repository, "compose.https.yaml"), "services: {}\n");
   mkdirSync(join(repository, "scripts"));
-  writeFileSync(join(repository, "scripts", "build-hardened.sh"), "exit 0\n");
+  writeFileSync(join(repository, "scripts", "build-hardened.sh"), `printf '%s\\n' 'PANEL_IMAGE=${builtImage}' > .env.image\n`);
   runGit(repository, ["add", "."]);
   runGit(repository, ["commit", "-m", "baseline"]);
   runGit(repository, ["remote", "add", "origin", "https://github.com/bobvhfhh/liangyi-network.git"]);
@@ -65,18 +67,26 @@ function fixture(t) {
   runGit(repository, ["commit", "-am", "upstream update"]);
   runGit(repository, ["push", upstream, "main"]);
   runGit(repository, ["reset", "--hard", "HEAD^"]);
-  writeFileSync(join(repository, ".env.image"), `PANEL_IMAGE=sha256:${"a".repeat(64)}\n`);
-  writeFileSync(join(repository, ".env.image.previous"), `PANEL_IMAGE=sha256:${"b".repeat(64)}\n`);
+  writeFileSync(join(repository, ".env.image"), `PANEL_IMAGE=${installedImage}\n`);
 
   const dockerLog = join(evidence, "docker.log");
   const fetchLog = join(evidence, "fetch.log");
   const shellLog = join(evidence, "shell.log");
   executable(join(bin, "docker"), `#!/bin/sh
 printf 'docker %s domain=%s allow=%s\\n' "$*" "\${PANEL_DOMAIN:-}" "\${PANEL_ALLOWED_CIDRS:-}" >> "$DOCKER_LOG"
+if [ "$1" = image ] && [ "$2" = inspect ]; then
+  [ "\${FIXTURE_MISSING_PIN:-}" != true ] || exit 1
+  exit 0
+fi
+image_from_file=''
 while [ "$#" -gt 0 ]; do
   if [ "$1" = --env-file ]; then
     shift
     [ -f "$1" ] || { printf 'missing env file: %s\\n' "$1" >&2; exit 72; }
+    case "$1" in */.env.image) image_from_file=$(sed -n 's/^PANEL_IMAGE=//p' "$1") ;; esac
+  elif [ "$1" = run ] || [ "$1" = up ]; then
+    printf '%s image=%s\\n' "$1" "\${PANEL_IMAGE-$image_from_file}" >> "$DOCKER_LOG"
+    break
   fi
   shift
 done
@@ -89,9 +99,11 @@ exec /usr/bin/sh "$@"
   const publicUpgrade = join(evidence, "upgrade-public.sh");
   const publicRollback = join(evidence, "rollback-public.sh");
   const localUpgrade = join(evidence, "upgrade-local.sh");
+  const localRollback = join(evidence, "rollback-local.sh");
   writeFileSync(publicUpgrade, shellBlock(deployment, "#### 公网 HTTPS"));
   writeFileSync(publicRollback, shellBlock(deployment, "公网回退命令："));
   writeFileSync(localUpgrade, shellBlock(deployment, "#### 本地 HTTPS"));
+  writeFileSync(localRollback, shellBlock(deployment, "本地回退命令："));
 
   return {
     repository,
@@ -102,6 +114,7 @@ exec /usr/bin/sh "$@"
     publicUpgrade,
     publicRollback,
     localUpgrade,
+    localRollback,
     env: {
       ...process.env,
       FIXTURE_BIN: bin,
@@ -109,6 +122,7 @@ exec /usr/bin/sh "$@"
       DOCKER_LOG: dockerLog,
       FETCH_LOG: fetchLog,
       SHELL_LOG: shellLog,
+      PANEL_IMAGE: `sha256:${"f".repeat(64)}`,
       PANEL_DOMAIN: "panel.example.test",
       PANEL_ALLOWED_CIDRS: "192.0.2.10/32",
     },
@@ -184,6 +198,53 @@ test("manual upgrade rejects tracked backups before fetch or Docker calls", (t) 
   assert.match(result.stderr, /git ls-files -- compose\.override\.yaml compose\.override\.yml backups/);
   assert.doesNotMatch(result.stderr, /git fetch|docker compose/);
 });
+
+for (const mode of ["local", "public"]) {
+  test(`${mode} manual upgrade rejects a symlink image pin before fetch or Docker calls`, {
+    skip: process.platform === "win32",
+  }, (t) => {
+    const testFixture = fixture(t);
+    writeFileSync(join(testFixture.repository, ".env.image.target"), `PANEL_IMAGE=${installedImage}\n`);
+    rmSync(join(testFixture.repository, ".env.image"));
+    symlinkSync(".env.image.target", join(testFixture.repository, ".env.image"));
+
+    const result = runBlock(testFixture, testFixture[`${mode}Upgrade`]);
+
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /镜像配置必须是普通文件/);
+    assert.equal(existsSync(testFixture.fetchLog), false);
+    assert.equal(existsSync(testFixture.dockerLog), false);
+    assert.equal(existsSync(join(testFixture.repository, "backups")), false);
+  });
+
+  test(`${mode} manual upgrade and rollback use the correct image despite a shell override`, (t) => {
+    const testFixture = fixture(t);
+    const upgrade = runBlock(testFixture, testFixture[`${mode}Upgrade`]);
+    assert.equal(upgrade.status, 0, upgrade.stderr);
+    const rollback = runBlock(testFixture, testFixture[`${mode}Rollback`]);
+    assert.equal(rollback.status, 0, rollback.stderr);
+
+    const log = readFileSync(testFixture.dockerLog, "utf8");
+    assert.deepEqual(log.match(/^(?:run|up) image=.*$/gm), [
+      `run image=${installedImage}`, `run image=${installedImage}`,
+      `up image=${builtImage}`, `up image=${builtImage}`,
+      `up image=${installedImage}`,
+    ]);
+  });
+
+  test(`${mode} manual upgrade rejects an unavailable image pin before fetch or Docker Compose`, (t) => {
+    const testFixture = fixture(t);
+    testFixture.env.FIXTURE_MISSING_PIN = "true";
+    const result = runBlock(testFixture, testFixture[`${mode}Upgrade`]);
+
+    assert.notEqual(result.status, 0);
+    const dockerLog = readFileSync(testFixture.dockerLog, "utf8");
+    assert.ok(dockerLog.includes(`docker image inspect ${installedImage}`));
+    assert.doesNotMatch(dockerLog, /docker compose/);
+    assert.equal(existsSync(testFixture.fetchLog), false);
+    assert.equal(existsSync(join(testFixture.repository, "backups")), false);
+  });
+}
 
 test("deployment shell blocks pass Bash syntax validation", () => {
   const blocks = [...deployment.matchAll(/```bash\n([\s\S]*?)```/g)].map((match) => match[1]);

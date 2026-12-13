@@ -77,6 +77,8 @@ bash scripts/install.sh --public --domain panel.example.com --allow '203.0.113.8
 
 以下章节供手动 Compose 部署使用；通过向导安装的日常操作使用 `scripts/panel.sh`，它会自动带上已保存的入口配置。
 
+若 `.env.image` 指向的固定镜像已不存在，普通升级会在停服前停止。先从最近备份恢复 `.env.image`，并确认该镜像仍可用；若旧镜像确实无法恢复，确认当前 checkout 是要部署的版本且数据库与密钥已有备份后，才运行 `sh scripts/build-hardened.sh --allow-missing-previous-image`。该命令从当前 `HEAD` 构建并更新 `.env.image`，不会保留已经丢失的镜像，也不会启动服务；构建后按原项目名、环境文件和 Compose 文件启动。安装向导部署只有在当前 `HEAD` 与 `.env.install` 的 `PANEL_INSTALL_REVISION` 一致时，才能用 `bash scripts/install.sh` 重建丢失的固定镜像。
+
 ## 本地 HTTPS 与 SSH 访问
 
 在项目根目录运行：
@@ -214,7 +216,7 @@ GitHub Actions 配置了 Docker Hub 凭据时，默认镜像仓库名跟随新�
 
 ### 安装向导部署
 
-在“关于与更新”页面复制升级命令，并在服务器的 Bash 终端执行。命令只适用于默认安装向导配置，运行前会确认当前分支为 `main`、代码改动已提交、Git 远端指向 `bobvhfhh/liangyi-network`，并且远端 `main` 可快进。它会先通过当前 Compose 配置启动一次性 shell，检查服务有效环境中没有内联密钥，再于停服前创建权限为 `0700` 的时间戳备份目录并保存安装配置；停服后通过当前 Compose 服务备份数据库和密钥卷，在容器内校验两者非空并将备份归还给执行用户，再合并、构建和启动。公网安装会自动带上 `compose.https.yaml`。自定义 Compose、手动部署或主机密钥挂载请使用下方对应的 Compose 步骤。
+在“关于与更新”页面复制升级命令，并在服务器的 Bash 终端执行。命令只适用于默认安装向导配置，运行前会确认当前分支为 `main`、代码改动已提交、Git 远端指向 `bobvhfhh/liangyi-network`，并且远端 `main` 可快进。它会先确认 `.env.image` 是普通文件且指向的固定镜像存在，再通过当前 Compose 配置启动一次性 shell，检查服务有效环境中没有内联密钥；随后在停服前创建权限为 `0700` 的时间戳备份目录并保存安装配置。停服后通过当前 Compose 服务备份数据库和密钥卷，在容器内校验两者非空并将备份归还给执行用户，再合并、构建和启动。构建前会用该安装目录专属标签保留当前固定镜像，供 `.env.image.previous` 回退使用。该标签只保留最近一次构建前的镜像；普通 `docker image prune` 会保留带标签镜像，`docker image prune -a` 可能删除未被容器使用的回退镜像。若固定镜像缺失，升级会在停服前停止。安装向导中断恢复仅适用于当前 `HEAD` 与 `.env.install` 中的 `PANEL_INSTALL_REVISION` 相同；若版本已更新，请按对应 Compose 参数使用手动升级与回退步骤。公网安装会自动带上 `compose.https.yaml`。自定义 Compose、手动部署或主机密钥挂载请使用下方对应的 Compose 步骤。
 
 执行前先把命令保存到本地文本。备份校验或合并前置检查失败时，不会继续构建；数据库或密钥备份缺失时，命令在合并代码前停止。面板会保持停止，修复配置或确认备份后再继续。旧安装尚未包含“关于与更新”页面时，直接使用下方与原 Compose 参数一致的手动步骤完成首次升级，升级完成后即可在页面复制后续命令。
 
@@ -272,6 +274,12 @@ case "$normalized_url" in
   https://github.com/bobvhfhh/liangyi-network|git@github.com:bobvhfhh/liangyi-network|ssh://git@github.com/bobvhfhh/liangyi-network) ;;
   *) printf '%s\n' 'remote_name 必须指向 bobvhfhh/liangyi-network。' >&2; exit 1 ;;
 esac
+[ -f .env.image ] && [ ! -L .env.image ] || { printf '%s\n' '镜像配置必须是普通文件。' >&2; exit 1; }
+pin=$(cat .env.image)
+[[ $pin =~ ^PANEL_IMAGE=(sha256:[0-9a-f]{64})$ ]] || { printf '%s\n' '镜像配置须包含一个完整的 SHA-256 镜像 ID。' >&2; exit 1; }
+PANEL_IMAGE=${BASH_REMATCH[1]}
+export PANEL_IMAGE
+docker image inspect "$PANEL_IMAGE" >/dev/null 2>&1 || { printf '%s\n' '本地固定镜像不可用，升级已停止。' >&2; exit 1; }
 git fetch "$remote_name" main
 target_revision=$(git rev-parse --verify 'FETCH_HEAD^{commit}')
 git merge-base --is-ancestor HEAD "$target_revision"
@@ -291,6 +299,7 @@ docker compose "${compose_args[@]}" run --rm --no-deps --user 0 --cap-add DAC_OV
   -c 'set -eu; data_dir=${DATA_DIR:-/data}; db_path=${SQLITE_PATH:-$data_dir/panel.sqlite}; key_path=${PANEL_SECRET_KEY_FILE:-${SECRET_KEY_PATH:-$data_dir/secret.key}}; test -s "$db_path"; test -s "$key_path"; mkdir -p /backup/data /backup/key; if [ -d "$data_dir" ]; then cp -a "$data_dir"/. /backup/data/; fi; cp -L "$db_path" /backup/data/panel.sqlite; for suffix in -wal -shm; do if [ -e "$db_path$suffix" ]; then cp -L "$db_path$suffix" "/backup/data/panel.sqlite$suffix"; fi; done; cp -L "$key_path" /backup/key/secret.key; test -s /backup/data/panel.sqlite; test -s /backup/key/secret.key; chown -R "$BACKUP_UID:$BACKUP_GID" /backup/data /backup/key; chmod -R go-rwx /backup/data /backup/key'
 git merge --ff-only "$target_revision"
 sh scripts/build-hardened.sh
+unset PANEL_IMAGE
 docker compose "${compose_args[@]}" up -d --wait
 docker compose "${compose_args[@]}" up -d --force-recreate --wait proxy
 ```
@@ -328,6 +337,12 @@ case "$normalized_url" in
   https://github.com/bobvhfhh/liangyi-network|git@github.com:bobvhfhh/liangyi-network|ssh://git@github.com/bobvhfhh/liangyi-network) ;;
   *) printf '%s\n' 'remote_name 必须指向 bobvhfhh/liangyi-network。' >&2; exit 1 ;;
 esac
+[ -f .env.image ] && [ ! -L .env.image ] || { printf '%s\n' '镜像配置必须是普通文件。' >&2; exit 1; }
+pin=$(cat .env.image)
+[[ $pin =~ ^PANEL_IMAGE=(sha256:[0-9a-f]{64})$ ]] || { printf '%s\n' '镜像配置须包含一个完整的 SHA-256 镜像 ID。' >&2; exit 1; }
+PANEL_IMAGE=${BASH_REMATCH[1]}
+export PANEL_IMAGE
+docker image inspect "$PANEL_IMAGE" >/dev/null 2>&1 || { printf '%s\n' '本地固定镜像不可用，升级已停止。' >&2; exit 1; }
 git fetch "$remote_name" main
 target_revision=$(git rev-parse --verify 'FETCH_HEAD^{commit}')
 git merge-base --is-ancestor HEAD "$target_revision"
@@ -352,6 +367,7 @@ docker compose "${compose_args[@]}" run --rm --no-deps --user 0 --cap-add DAC_OV
   -c 'set -eu; data_dir=${DATA_DIR:-/data}; db_path=${SQLITE_PATH:-$data_dir/panel.sqlite}; key_path=${PANEL_SECRET_KEY_FILE:-${SECRET_KEY_PATH:-$data_dir/secret.key}}; test -s "$db_path"; test -s "$key_path"; mkdir -p /backup/data /backup/key; if [ -d "$data_dir" ]; then cp -a "$data_dir"/. /backup/data/; fi; cp -L "$db_path" /backup/data/panel.sqlite; for suffix in -wal -shm; do if [ -e "$db_path$suffix" ]; then cp -L "$db_path$suffix" "/backup/data/panel.sqlite$suffix"; fi; done; cp -L "$key_path" /backup/key/secret.key; test -s /backup/data/panel.sqlite; test -s /backup/key/secret.key; chown -R "$BACKUP_UID:$BACKUP_GID" /backup/data /backup/key; chmod -R go-rwx /backup/data /backup/key'
 git merge --ff-only "$target_revision"
 sh scripts/build-hardened.sh
+unset PANEL_IMAGE
 docker compose "${compose_args[@]}" up -d --wait
 docker compose "${compose_args[@]}" up -d --force-recreate --wait proxy
 ```
@@ -371,7 +387,7 @@ digest=$(printf '%s' "$project_dir" | sha256sum)
 PANEL_INSTALL_OWNER=${digest%% *}
 [[ $PANEL_INSTALL_OWNER =~ ^[0-9a-f]{64}$ ]] || { printf '%s\n' 'cannot compute install owner.' >&2; exit 1; }
 export PANEL_INSTALL_OWNER
-unset COMPOSE_FILE COMPOSE_PROJECT_NAME COMPOSE_PROFILES COMPOSE_ENV_FILES
+unset PANEL_IMAGE COMPOSE_FILE COMPOSE_PROJECT_NAME COMPOSE_PROFILES COMPOSE_ENV_FILES
 cp .env.image .env.image.before-rollback
 cp .env.image.previous .env.image
 compose_args=(--project-directory "$PWD" -p "$compose_project" --env-file "$PWD/.env.image" -f "$PWD/compose.yaml")
@@ -392,7 +408,7 @@ digest=$(printf '%s' "$project_dir" | sha256sum)
 PANEL_INSTALL_OWNER=${digest%% *}
 [[ $PANEL_INSTALL_OWNER =~ ^[0-9a-f]{64}$ ]] || { printf '%s\n' 'cannot compute install owner.' >&2; exit 1; }
 export PANEL_INSTALL_OWNER
-unset COMPOSE_FILE COMPOSE_PROJECT_NAME COMPOSE_PROFILES COMPOSE_ENV_FILES
+unset PANEL_IMAGE COMPOSE_FILE COMPOSE_PROJECT_NAME COMPOSE_PROFILES COMPOSE_ENV_FILES
 cp .env.image .env.image.before-rollback
 cp .env.image.previous .env.image
 compose_args=(--project-directory "$PWD" -p "$compose_project" --env-file "$PWD/.env.image" -f "$PWD/compose.yaml" -f "$PWD/compose.https.yaml")

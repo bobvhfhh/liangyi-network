@@ -110,8 +110,21 @@ assert_management() {
   [[ $status == 200 ]]
 }
 
+assert_running_pin() {
+  local expected_pin container actual
+  expected_pin=$(sed -n 's/^PANEL_IMAGE=//p' .env.image)
+  container=$(docker ps -q --filter label=com.docker.compose.project=cloudflare-panel-hardened --filter label=com.docker.compose.service=panel)
+  [[ -n $container ]]
+  [[ $(printf '%s\n' "$container" | wc -l) -eq 1 ]]
+  actual=$(docker inspect --format '{{.Image}}' "$container")
+  [[ $actual == "$expected_pin" ]] || {
+    printf 'Running panel image %s does not match .env.image pin %s.\n' "$actual" "$expected_pin" >&2
+    return 1
+  }
+}
+
 assert_backup() {
-  local backup
+  local backup rollback_image expected_previous_image
   backup=$(find "$PWD/backups" -mindepth 1 -maxdepth 1 -type d | sort | tail -1)
   [[ -n "$backup" && $(stat -c '%a' "$backup") == 700 ]]
   [[ $(stat -c '%u:%g' "$backup/data/panel.sqlite") == "$(id -u):$(id -g)" ]]
@@ -128,6 +141,9 @@ assert_backup() {
     grep -qx "PANEL_ALLOWED_CIDRS=$PANEL_ALLOWED_CIDRS" "$backup/manual.env"
   fi
   cmp "$backup/.env.image" .env.image.previous
+  expected_previous_image=$(sed -n 's/^PANEL_IMAGE=//p' .env.image.previous)
+  rollback_image="cloudflare-panel-hardened:rollback-$expected_owner"
+  [[ $(docker image inspect --format '{{.Id}}' "$rollback_image") == "$expected_previous_image" ]]
   docker compose --project-directory "$PWD" -p cloudflare-panel-hardened --env-file .env.image -f compose.yaml run --rm --no-deps --user 0 --cap-add DAC_OVERRIDE --entrypoint /bin/sh -v "$backup:/backup:ro" panel -c 'cmp /run/panel-key/secret.key /backup/key/secret.key'
   node --input-type=module - "$backup/data/panel.sqlite" <<'NODE'
 import assert from "node:assert/strict";
@@ -140,9 +156,49 @@ NODE
 
 command git -C "$source_dir" push --quiet "$local_upstream" "$source_revision:refs/heads/main"
 bash "$evidence/upgrade-local.sh" > "$evidence/first-upgrade.log" 2>&1
+assert_running_pin
+[[ $(sed -n 's/^PANEL_IMAGE=//p' .env.image) != $(sed -n 's/^PANEL_IMAGE=//p' "$evidence/old.env.image") ]]
 assert_management local
 assert_backup
 printf '%s\n' 'ok: first manual upgrade preserves installer ownership and readable backup'
+cp .env.image "$evidence/first-upgrade.env.image"
+cp .env.image.previous "$evidence/expected-cross-version-rollback.env.image"
+cmp .env.image.previous "$evidence/old.env.image"
+expected_old_image=$(sed -n 's/^PANEL_IMAGE=//p' "$evidence/old.env.image")
+docker image prune -f --filter "label=org.opencontainers.image.revision=$baseline" > "$evidence/baseline-image-prune.log"
+docker image inspect "$expected_old_image" > /dev/null
+bash "$evidence/rollback-local.sh" > "$evidence/cross-version-rollback.log" 2>&1
+assert_running_pin
+assert_management local
+cmp .env.image "$evidence/expected-cross-version-rollback.env.image"
+panel_container=$(docker compose "${compose_args[@]}" ps -q panel)
+[[ $(docker inspect --format '{{.Image}}' "$panel_container") == "$expected_old_image" ]]
+printf '%s\n' 'ok: first upgrade retains and starts the previous-version image after dangling-image prune'
+cp "$evidence/first-upgrade.env.image" .env.image
+bash scripts/panel.sh start > "$evidence/start-after-cross-version-rollback.log" 2>&1
+assert_management local
+cp .env.image "$evidence/new.env.image"
+
+# An unavailable pin must be rejected by both automatic upgrade entry points
+# while the currently running panel and all backups remain untouched.
+missing_image=sha256:ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff
+if docker image inspect "$missing_image" > /dev/null 2>&1; then
+  printf '%s\n' 'The missing-image fixture unexpectedly exists.' >&2; exit 1
+fi
+backup_count_before=$(find "$PWD/backups" -mindepth 1 -maxdepth 1 -type d | wc -l)
+printf 'PANEL_IMAGE=%s\n' "$missing_image" > .env.image
+for entry in about-upgrade upgrade-local; do
+  if [[ $entry == about-upgrade ]]; then entry_script="$evidence/about-upgrade.sh"; else entry_script="$evidence/upgrade-local.sh"; fi
+  if bash "$entry_script" > "$evidence/missing-pin-$entry.log" 2>&1; then
+    printf '%s\n' "The $entry entry point accepted a missing pinned image." >&2; exit 1
+  fi
+  grep -q 'image is unavailable\|固定镜像不可用\|本地固定镜像不可用' "$evidence/missing-pin-$entry.log"
+  bash scripts/panel.sh status > /dev/null
+  [[ $(docker ps -q --filter label=com.docker.compose.project=cloudflare-panel-hardened --filter label=com.docker.compose.service=panel | wc -l) -eq 1 ]]
+done
+[[ $(find "$PWD/backups" -mindepth 1 -maxdepth 1 -type d | wc -l) == "$backup_count_before" ]]
+cp "$evidence/new.env.image" .env.image
+printf '%s\n' 'ok: About and manual upgrades reject a missing fixed image before backup or shutdown'
 
 # Take a snapshot while a committed row is still in the WAL. Only this
 # upgrade requires sidecars, regardless of how the panel handles shutdown.
@@ -159,6 +215,7 @@ db.close();
 for (const [file, bytes] of snapshot) writeFileSync(file, bytes, { mode: 0o600 });
 NODE
 bash "$evidence/upgrade-local.sh" > "$evidence/repeat-upgrade.log" 2>&1
+assert_running_pin
 assert_management local
 assert_backup
 restore_backup=$(find "$PWD/backups" -mindepth 1 -maxdepth 1 -type d | sort | tail -1)
@@ -168,6 +225,7 @@ sleep 1
 command git remote set-url origin https://github.com/baize-projects/network.git
 command git remote add publication https://github.com/bobvhfhh/liangyi-network.git/
 bash "$evidence/about-upgrade.sh" > "$evidence/about-upgrade.log" 2>&1
+assert_running_pin
 grep -qx 'publication main' "$UPGRADE_FETCH_LOG"
 assert_management local
 assert_backup
@@ -200,14 +258,15 @@ docker compose "${compose_args[@]}" run --rm --no-deps --entrypoint node panel -
 docker compose "${compose_args[@]}" run --rm --no-deps --user 0 --cap-add DAC_OVERRIDE --cap-add CHOWN --cap-add FOWNER --entrypoint /bin/sh -v "$restore_backup:/backup:ro" panel -c 'set -eu; printf stale >/data/panel.sqlite-wal; printf stale >/data/panel.sqlite-shm; rm -f /data/panel.sqlite-wal /data/panel.sqlite-shm; cp /backup/data/panel.sqlite /data/panel.sqlite; for suffix in -wal -shm; do if [ -f "/backup/data/panel.sqlite$suffix" ]; then cp "/backup/data/panel.sqlite$suffix" "/data/panel.sqlite$suffix"; else test ! -e "/data/panel.sqlite$suffix"; fi; done; cp /backup/key/secret.key /run/panel-key/secret.key; for path in /data/panel.sqlite /data/panel.sqlite-wal /data/panel.sqlite-shm /run/panel-key/secret.key; do if [ -e "$path" ]; then chown 1000:1000 "$path"; chmod 600 "$path"; fi; done'
 docker compose "${compose_args[@]}" run --rm --no-deps --user 0 --cap-add DAC_OVERRIDE --entrypoint /bin/sh -v "$restore_backup:/backup:ro" panel -c 'cmp /data/panel.sqlite-wal /backup/data/panel.sqlite-wal && cmp /data/panel.sqlite-shm /backup/data/panel.sqlite-shm'
 
-cp "$evidence/old.env.image" .env.image.previous
+cp .env.image.previous "$evidence/expected-rollback.env.image"
 if ! bash "$evidence/rollback-local.sh" > "$evidence/local-rollback.log" 2>&1; then
   printf '%s\n' 'Local rollback failed; command output:' >&2
   tail -n 80 "$evidence/local-rollback.log" >&2
   exit 1
 fi
+assert_running_pin
 assert_management local
-cmp .env.image "$evidence/old.env.image"
+cmp .env.image "$evidence/expected-rollback.env.image"
 docker compose "${compose_args[@]}" exec -T panel node --input-type=module -e 'import assert from "node:assert/strict"; import { DatabaseSync } from "node:sqlite"; const db=new DatabaseSync("/data/panel.sqlite"); assert.equal(db.prepare("SELECT value FROM upgrade_fixture").get().value,"before-upgrade"); assert.equal(db.prepare("SELECT value FROM wal_fixture").get().value,"from-wal"); db.close();'
 docker compose "${compose_args[@]}" exec -T panel cat /run/panel-key/secret.key | cmp - "$restore_backup/key/secret.key"
 printf '%s\n' 'ok: local rollback restores the database, WAL-only row, sidecars, key and installer ownership'
@@ -258,13 +317,18 @@ export PANEL_INSTALL_MODE=public PANEL_DOMAIN=panel.example.test PANEL_ALLOWED_C
 rm .env.install
 compose_args=(--project-directory "$PWD" -p cloudflare-panel-hardened --env-file "$PWD/.env.image" -f "$PWD/compose.yaml" -f "$PWD/compose.https.yaml")
 sleep 1
+cp .env.image "$evidence/public-before-upgrade.env.image"
 bash "$evidence/upgrade-public.sh" > "$evidence/public-upgrade.log" 2>&1
+assert_running_pin
 assert_management public
 assert_backup
-cp "$evidence/old.env.image" .env.image.previous
+cmp .env.image.previous "$evidence/public-before-upgrade.env.image"
 bash "$evidence/rollback-public.sh" > "$evidence/public-rollback.log" 2>&1
+assert_running_pin
 assert_management public
-cmp .env.image "$evidence/old.env.image"
+cmp .env.image "$evidence/public-before-upgrade.env.image"
+panel_container=$(docker compose --project-directory "$PWD" -p cloudflare-panel-hardened --env-file .env.image -f compose.yaml -f compose.https.yaml -f compose.override.yaml ps -q panel)
+[[ $(docker inspect --format '{{.Image}}' "$panel_container") == "$(sed -n 's/^PANEL_IMAGE=//p' "$evidence/public-before-upgrade.env.image")" ]]
 cp "$evidence/public.env.install" .env.install
 unset PANEL_INSTALL_MODE PANEL_DOMAIN PANEL_ALLOWED_CIDRS
 printf '%s\n' 'ok: public upgrade and rollback preserve project, overlay, override and owner'
