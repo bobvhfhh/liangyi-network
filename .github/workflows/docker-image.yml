@@ -30,6 +30,7 @@ jobs:
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           ref: ${{ github.sha }}
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Setup Node.js
@@ -49,6 +50,9 @@ jobs:
 
       - name: Test installation wizard
         run: bash test/installer.sh
+
+      - name: Test upgrades with real Docker as a non-root user
+        run: bash test/about-upgrade-docker.sh
 
   docker:
     name: Build the tested commit

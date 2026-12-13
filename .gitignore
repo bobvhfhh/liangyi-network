@@ -11,6 +11,9 @@ data/
 artifacts/
 .planning/
 .install.lock/
+backups/
+compose.override.yaml
+compose.override.yml
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*

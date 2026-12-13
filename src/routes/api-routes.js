@@ -571,6 +571,7 @@ const csrfExemptRoutes = new Set([
 const stateChangingMethods = new Set(["DELETE", "PATCH", "POST", "PUT"]);
 
 export function createApiRouter({
+  aboutController,
   analyticsController,
   automationController,
   cacheSettingsController,
@@ -597,6 +598,8 @@ export function createApiRouter({
   zonesController,
 }) {
   const routes = new Map([
+    ["GET /api/about", aboutController?.get],
+    ["GET /api/about/update-check", aboutController?.check],
     ["GET /api/setup/status", credentialsController.setupStatus],
     ["POST /api/setup/secret", credentialsController.setupSecret],
     ["POST /api/setup/admin", credentialsController.createSetupAdmin],

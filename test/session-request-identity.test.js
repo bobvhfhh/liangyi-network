@@ -64,6 +64,22 @@ test("business API requests bind reads and writes to the visible panel account",
   assert.equal(requests.slice(2).every((entry) => !entry.headers.has("X-Cloudflare-Account-Id")), true);
 });
 
+test("about API requests do not carry a Cloudflare account selection", async (t) => {
+  const requests = [];
+  fixture(t, async (url, options) => {
+    requests.push({ url, headers: new Headers(options.headers) });
+    return Response.json(url === "/api/about" ? { about: {} } : { update: {} });
+  });
+
+  await api.fetchAbout();
+  await api.checkForUpdate();
+  await api.fetchZones();
+
+  assert.equal(requests[0].headers.has("X-Cloudflare-Account-Id"), false);
+  assert.equal(requests[1].headers.has("X-Cloudflare-Account-Id"), false);
+  assert.equal(requests[2].headers.get("X-Cloudflare-Account-Id"), "panel-a");
+});
+
 test("session adoption updates the account header before loading business data", async (t) => {
   let header;
   const actions = fixture(t, async (url, options) => {

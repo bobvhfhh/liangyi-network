@@ -1,4 +1,5 @@
 import { createAnalyticsActions } from "./actions/analytics-actions.js";
+import { createAboutActions } from "./actions/about-actions.js";
 import { createAutomationActions } from "./actions/automation-actions.js";
 import { createDeveloperResourcesActions } from "./actions/developer-resources-actions.js";
 import { createDnsActions } from "./actions/dns-actions.js";
@@ -17,6 +18,7 @@ import { state } from "./state.js";
 
 export function createActions({ renderApp }) {
   const noticeActions = createNoticeActions({ renderApp });
+  const aboutActions = createAboutActions({ renderApp });
   const analyticsActions = createAnalyticsActions({ renderApp });
   const automationActions = createAutomationActions({ renderApp });
   const developerResourcesActions = createDeveloperResourcesActions({ renderApp });
@@ -91,6 +93,7 @@ export function createActions({ renderApp }) {
     await workersActions.ensureWorkersLoaded();
     await saasActions.ensureSaasLoaded();
     await freeDomainsActions.ensureFreeDomainsLoaded();
+    await aboutActions.loadAbout();
   }
 
   async function refreshZoneSettings() {
@@ -105,6 +108,7 @@ export function createActions({ renderApp }) {
     await workersActions.ensureWorkersLoaded();
     await saasActions.ensureSaasLoaded();
     await freeDomainsActions.ensureFreeDomainsLoaded();
+    await aboutActions.loadAbout();
   }
 
   async function useProviderDomainForSaas(domain) {
@@ -116,6 +120,7 @@ export function createActions({ renderApp }) {
   }
 
   return {
+    ...aboutActions,
     ...analyticsActions,
     ...automationActions,
     ...developerResourcesActions,

@@ -38,6 +38,11 @@ export function bindEvents(actions) {
     .querySelectorAll(".cloudflare-account-dialog-close")
     .forEach((button) => button.addEventListener("click", actions.closeCloudflareAccountDialog));
   document.querySelector("#logout-session")?.addEventListener("click", actions.logoutSession);
+  document.querySelector("#about-check-update")?.addEventListener("click", actions.checkForUpdate);
+  document.querySelector("#about-copy-command")?.addEventListener("click", (event) =>
+    actions.copyUpgradeCommand(event, document.querySelector("#about-upgrade-command")?.textContent || "")
+  );
+  document.querySelector("#about-retry-load")?.addEventListener("click", actions.loadAbout);
   document.querySelector("#add-domain-form")?.addEventListener("submit", actions.addDomain);
   document.querySelector("#saas-zone")?.addEventListener("change", actions.changeSaasZone);
   document.querySelector("#saas-refresh")?.addEventListener("click", actions.loadSaas);

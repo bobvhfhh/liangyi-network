@@ -4,6 +4,7 @@ import { serveStaticFile } from "./middleware/static-files.js";
 import { createApiRouter } from "./routes/api-routes.js";
 
 export function createApp({
+  aboutController,
   analyticsController,
   automationController,
   cacheSettingsController,
@@ -31,6 +32,7 @@ export function createApp({
   zonesController,
 }) {
   const apiRouter = createApiRouter({
+    aboutController,
     analyticsController,
     automationController,
     cacheSettingsController,

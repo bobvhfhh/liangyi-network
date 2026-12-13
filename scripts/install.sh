@@ -82,7 +82,7 @@ if [[ ! -e .env.image && ! -L .env.image ]]; then sh scripts/build-hardened.sh; 
 prepare_compose
 if ! docker image inspect --format '{{.Id}}' "$PANEL_IMAGE" >/dev/null 2>&1; then
   printf '%s\n' '本地固定镜像已清理，正在从当前已核验提交重新构建……'
-  sh scripts/build-hardened.sh
+  sh scripts/build-hardened.sh --allow-missing-previous-image
   prepare_compose
 fi
 image_revision=$(docker image inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' "$PANEL_IMAGE")
