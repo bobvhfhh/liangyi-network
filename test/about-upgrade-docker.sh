@@ -201,7 +201,11 @@ docker compose "${compose_args[@]}" run --rm --no-deps --user 0 --cap-add DAC_OV
 docker compose "${compose_args[@]}" run --rm --no-deps --user 0 --cap-add DAC_OVERRIDE --entrypoint /bin/sh -v "$restore_backup:/backup:ro" panel -c 'cmp /data/panel.sqlite-wal /backup/data/panel.sqlite-wal && cmp /data/panel.sqlite-shm /backup/data/panel.sqlite-shm'
 
 cp "$evidence/old.env.image" .env.image.previous
-bash "$evidence/rollback-local.sh" > "$evidence/local-rollback.log" 2>&1
+if ! bash "$evidence/rollback-local.sh" > "$evidence/local-rollback.log" 2>&1; then
+  printf '%s\n' 'Local rollback failed; command output:' >&2
+  tail -n 80 "$evidence/local-rollback.log" >&2
+  exit 1
+fi
 assert_management local
 cmp .env.image "$evidence/old.env.image"
 docker compose "${compose_args[@]}" exec -T panel node --input-type=module -e 'import assert from "node:assert/strict"; import { DatabaseSync } from "node:sqlite"; const db=new DatabaseSync("/data/panel.sqlite"); assert.equal(db.prepare("SELECT value FROM upgrade_fixture").get().value,"before-upgrade"); assert.equal(db.prepare("SELECT value FROM wal_fixture").get().value,"from-wal"); db.close();'
