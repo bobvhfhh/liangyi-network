@@ -188,7 +188,7 @@ Compose 中 panel 监听 0.0.0.0 以接收同网络 Caddy 反向代理的请求�
 
 启动时会在数据库迁移前校验已有管理员 TOTP、API Token 和 Global API Key 的密文。密钥缺失、长度不足或与数据不匹配时，面板拒绝启动，并提示恢复原密钥。恢复对应密钥后，重新执行 `docker compose --env-file .env.image up -d --wait`。
 
-也可使用原密钥的只读挂载：在 `compose.yaml` 的 `services.panel.volumes` 增加密钥文件挂载，并在同一服务的 `environment` 中显式添加 `PANEL_SECRET_KEY_FILE`，值为容器内挂载路径。文件需可由 UID/GID 1000 读取。Compose 只向容器传入配置中声明的变量，因此在宿主机单独 `export PANEL_SECRET_KEY_FILE` 不会改变容器配置。修改后运行 `docker compose --env-file .env.image config -q` 和 `up -d --wait` 使配置生效。
+也可使用原密钥的只读挂载：创建服务器本地、不提交的 `compose.override.yaml` 或 `compose.override.yml`，在其中为 `services.panel.volumes` 增加密钥文件挂载，并在同一服务的 `environment` 中显式添加 `PANEL_SECRET_KEY_FILE`，值为容器内挂载路径。当前版本会在 `.gitignore` 中忽略这两个 override 文件。文件需可由 UID/GID 1000 读取。Compose 只向容器传入配置中声明的变量，因此在宿主机单独 `export PANEL_SECRET_KEY_FILE` 不会改变容器配置。修改后运行 `docker compose --env-file .env.image -f compose.yaml -f compose.override.yaml config -q`（若使用 `.yml` 文件，将参数替换为 `compose.override.yml`）和 `up -d --wait` 使配置生效。使用该 override 时按下方手动 Compose 升级步骤操作；关于页命令会在停服前拒绝自定义 override。
 
 备份时先停止 panel，让 SQLite 完成关闭，再复制数据目录和密钥。密钥备份应单独存放并限制访问；恢复必须使用对应密钥。默认卷名以 Compose 项目名为前缀，可通过 `docker volume ls` 核对。容器重建保留命名卷；`docker compose down -v` 会删除它们。
 
@@ -202,7 +202,7 @@ Compose 中 panel 监听 0.0.0.0 以接收同网络 Caddy 反向代理的请求�
 git remote set-url origin https://github.com/bobvhfhh/liangyi-network.git
 ```
 
-如果远端名为 `publication`，将上面命令中的 `origin` 改为 `publication`，并将下方升级命令的 `git pull --ff-only origin main` 改为 `git pull --ff-only publication main`。指向上游 `baize-projects/network` 的远端继续保留。随后按下方步骤备份并更新。
+如果远端名为 `publication`，只需更新该远端地址。关于页的安装向导升级命令会按仓库地址自动选择 `origin` 或 `publication`；指向上游 `baize-projects/network` 的远端继续保留。手动 Compose 更新时，在命令中将 `remote_name` 设置为复刻仓库使用的远端。
 
 已有 2FA 绑定继续有效；身份验证器中的旧显示名可以保留，新绑定显示“两仪”。
 
@@ -210,21 +210,20 @@ GitHub Actions 配置了 Docker Hub 凭据时，默认镜像仓库名跟随新�
 
 ## 升级与回退
 
-先停止 panel，备份数据库与对应密钥。向导部署可用 `bash scripts/panel.sh stop` 停止服务，备份方法见[数据迁移与密钥](#数据迁移与密钥)。
+先在原项目目录更新，保留原 Compose 项目名、配置文件和环境参数。数据库与实际使用的密钥必须一起备份；若二者不匹配，面板会拒绝启动。
 
 ### 安装向导部署
 
-在原项目目录保留镜像配置，再更新源码、构建并启动。首次从 `.9` 更新时，请在原安装目录运行，向导会校验 Compose 的工作目录标签后登记所有权；不要在另一目录重新 clone 后安装：
+在“关于与更新”页面复制升级命令，并在服务器的 Bash 终端执行。命令只适用于默认安装向导配置，运行前会确认当前分支为 `main`、代码改动已提交、Git 远端指向 `bobvhfhh/liangyi-network`，并且远端 `main` 可快进。它会先通过当前 Compose 配置启动一次性 shell，检查服务有效环境中没有内联密钥，再于停服前创建权限为 `0700` 的时间戳备份目录并保存安装配置；停服后通过当前 Compose 服务备份数据库和密钥卷，在容器内校验两者非空并将备份归还给执行用户，再合并、构建和启动。公网安装会自动带上 `compose.https.yaml`。自定义 Compose、手动部署或主机密钥挂载请使用下方对应的 Compose 步骤。
 
-```bash
-cp .env.image .env.image.previous
-git pull --ff-only origin main
-sh scripts/build-hardened.sh
-bash scripts/panel.sh start
-bash scripts/panel.sh apply
-```
+执行前先把命令保存到本地文本。备份校验或合并前置检查失败时，不会继续构建；数据库或密钥备份缺失时，命令在合并代码前停止。面板会保持停止，修复配置或确认备份后再继续。旧安装尚未包含“关于与更新”页面时，直接使用下方与原 Compose 参数一致的手动步骤完成首次升级，升级完成后即可在页面复制后续命令。
 
-`.env.install` 中的域名、白名单和端口继续生效；其中的 `PANEL_INSTALL_REVISION` 用于首次安装的中断恢复。`apply` 只重建代理服务，使 Caddyfile 的挂载内容更新实际生效，并检查 HTTPS 入口。升级后使用管理脚本启动，不再用 `install.sh` 恢复旧安装。
+升级过程分阶段失败时按下面顺序恢复：
+
+1. 停服前的 Git、配置或远端检查失败：面板仍在运行，修复检查项后重新执行。
+2. 停服后的备份、合并或构建失败：不要删除 `backups/<时间戳>/`；确认数据库和密钥备份存在后，用 `.env.image.previous` 启动旧镜像：`cp .env.image.previous .env.image && bash scripts/panel.sh start`。
+3. 新镜像启动失败：先恢复 `.env.image.previous` 并启动旧镜像；若日志提示数据库迁移不兼容，再从同一时间戳备份恢复 `data/panel.sqlite` 与 `key/secret.key`，两者必须成对恢复。覆盖数据库前删除数据卷中残留的 `panel.sqlite-wal`、`panel.sqlite-shm`；若备份目录包含这两个文件，也与主库一起恢复。
+4. `apply` 失败：面板容器已启动，先运行 `bash scripts/panel.sh logs` 修复代理配置，再重新运行 `bash scripts/panel.sh apply`；公网部署继续使用原域名和白名单配置。
 
 回退镜像时：
 
@@ -236,25 +235,180 @@ bash scripts/panel.sh start
 
 ### 手动 Compose 部署
 
-保留旧 `.env.image` 和数据库备份，再更新、构建并启动：
+手动部署请分别使用本地或公网对应的 Compose 文件，并将下面变量中的项目名、远端和环境文件改成该安装原有配置。公网模式的 Compose 文件必须包含 `compose.https.yaml`。
+
+若安装向导旧版尚无“关于与更新”页面，可用这里的手动命令完成首次升级；命令按当前目录保留向导安装的所有权标签。纯手动 Compose 部署继续使用 Compose 管理；其既有 `manual` 卷/网络标签不会转换成向导安装所有权，不能直接切换到 `scripts/panel.sh` 管理。
+
+手动升级会检查工作树改动；本地 `backups/` 目录和 `compose.override.yaml`/`compose.override.yml` 必须未被 Git 跟踪，以支持从旧版首次升级和之后重复升级。Override 只允许存在一种；其他 tracked 或 untracked 改动会阻止升级。升级前会通过当前 Compose 配置启动一次性 shell，检查服务有效环境中没有内联 `PANEL_SECRET_KEY`，包括 `env_file` 注入的变量；如有，请改用 `PANEL_SECRET_KEY_FILE` 指向的密钥文件。
+
+#### 本地 HTTPS
 
 ```bash
+set -eu
+umask 077
+cd "$(git rev-parse --show-toplevel)"
+compose_project="${COMPOSE_PROJECT_NAME:-cloudflare-panel-hardened}"
+project_dir=$(pwd -P)
+digest=$(printf '%s' "$project_dir" | sha256sum)
+PANEL_INSTALL_OWNER=${digest%% *}
+[[ $PANEL_INSTALL_OWNER =~ ^[0-9a-f]{64}$ ]] || { printf '%s\n' 'cannot compute install owner.' >&2; exit 1; }
+export PANEL_INSTALL_OWNER
+remote_name=origin
+override_file=''
+if [ -f compose.override.yaml ] && [ -f compose.override.yml ]; then printf '%s\n' '请只保留一种 compose.override.yaml 或 compose.override.yml。' >&2; exit 1; fi
+if [ -f compose.override.yaml ]; then override_file=compose.override.yaml; elif [ -f compose.override.yml ]; then override_file=compose.override.yml; fi
+compose_args=(--project-directory "$PWD" -p "$compose_project" --env-file "$PWD/.env.image" -f "$PWD/compose.yaml")
+if [ -f .env.install ]; then compose_args+=(--env-file "$PWD/.env.install"); fi
+if [ -n "$override_file" ]; then compose_args+=( -f "$PWD/$override_file" ); fi
+unset COMPOSE_FILE COMPOSE_PROJECT_NAME COMPOSE_PROFILES COMPOSE_ENV_FILES
+test "$(git branch --show-current)" = main
+test -z "$(git ls-files -- compose.override.yaml compose.override.yml backups)"
+worktree_state=$(git status --porcelain=v1 --untracked-files=all -- . ':(exclude)backups/**' ':(exclude)compose.override.yaml' ':(exclude)compose.override.yml')
+test -z "$worktree_state"
+[ -z "${PANEL_SECRET_KEY:-}" ] || { printf '%s\n' '检测到宿主环境内联 PANEL_SECRET_KEY，请使用密钥文件配置。' >&2; exit 1; }
+remote_url=$(git remote get-url "$remote_name")
+normalized_url=${remote_url%/}; normalized_url=${normalized_url%.git}
+case "$normalized_url" in
+  https://github.com/bobvhfhh/liangyi-network|git@github.com:bobvhfhh/liangyi-network|ssh://git@github.com/bobvhfhh/liangyi-network) ;;
+  *) printf '%s\n' 'remote_name 必须指向 bobvhfhh/liangyi-network。' >&2; exit 1 ;;
+esac
+git fetch "$remote_name" main
+target_revision=$(git rev-parse --verify 'FETCH_HEAD^{commit}')
+git merge-base --is-ancestor HEAD "$target_revision"
+docker compose "${compose_args[@]}" run --rm --no-deps --entrypoint /bin/sh panel -c 'test -z "${PANEL_SECRET_KEY:-}"' || { printf '%s\n' '检测到内联 PANEL_SECRET_KEY 或无法检查 Compose 环境，升级已停止。' >&2; exit 1; }
+backup_dir="backups/$(date -u +%Y%m%d-%H%M%SZ)"
+test ! -L backups
+test ! -e "$backup_dir"
+(umask 077 && mkdir -p -m 700 "$backup_dir")
 cp .env.image .env.image.previous
-git pull --ff-only origin main
+cp .env.image "$backup_dir/.env.image"
+if [ -f .env.install ]; then cp .env.install "$backup_dir/.env.install"; fi
+chmod 600 .env.image.previous "$backup_dir"/.env.*
+docker compose "${compose_args[@]}" stop panel proxy
+backup_uid=$(id -u)
+backup_gid=$(id -g)
+docker compose "${compose_args[@]}" run --rm --no-deps --user 0 --cap-add DAC_OVERRIDE --cap-add CHOWN --cap-add FOWNER --entrypoint /bin/sh -e BACKUP_UID="$backup_uid" -e BACKUP_GID="$backup_gid" -v "$PWD/$backup_dir:/backup" panel \
+  -c 'set -eu; data_dir=${DATA_DIR:-/data}; db_path=${SQLITE_PATH:-$data_dir/panel.sqlite}; key_path=${PANEL_SECRET_KEY_FILE:-${SECRET_KEY_PATH:-$data_dir/secret.key}}; test -s "$db_path"; test -s "$key_path"; mkdir -p /backup/data /backup/key; if [ -d "$data_dir" ]; then cp -a "$data_dir"/. /backup/data/; fi; cp -L "$db_path" /backup/data/panel.sqlite; for suffix in -wal -shm; do if [ -e "$db_path$suffix" ]; then cp -L "$db_path$suffix" "/backup/data/panel.sqlite$suffix"; fi; done; cp -L "$key_path" /backup/key/secret.key; test -s /backup/data/panel.sqlite; test -s /backup/key/secret.key; chown -R "$BACKUP_UID:$BACKUP_GID" /backup/data /backup/key; chmod -R go-rwx /backup/data /backup/key'
+git merge --ff-only "$target_revision"
 sh scripts/build-hardened.sh
-docker compose --env-file .env.image up -d --wait
-docker compose --env-file .env.image up -d --force-recreate --wait proxy
+docker compose "${compose_args[@]}" up -d --wait
+docker compose "${compose_args[@]}" up -d --force-recreate --wait proxy
 ```
 
-回退时保存当前配置，再恢复上一版：
+#### 公网 HTTPS
+
+公网升级和回退都要保留原域名和白名单。向导安装会自动读取 `.env.install`。手动部署若没有该文件，请先在当前终端按原配置导出 `PANEL_DOMAIN` 和 `PANEL_ALLOWED_CIDRS`。下面的命令同时加载 `compose.yaml` 和 `compose.https.yaml`。
 
 ```bash
+set -eu
+umask 077
+cd "$(git rev-parse --show-toplevel)"
+compose_project="${COMPOSE_PROJECT_NAME:-cloudflare-panel-hardened}"
+project_dir=$(pwd -P)
+digest=$(printf '%s' "$project_dir" | sha256sum)
+PANEL_INSTALL_OWNER=${digest%% *}
+[[ $PANEL_INSTALL_OWNER =~ ^[0-9a-f]{64}$ ]] || { printf '%s\n' 'cannot compute install owner.' >&2; exit 1; }
+export PANEL_INSTALL_OWNER
+remote_name=origin
+override_file=''
+if [ -f compose.override.yaml ] && [ -f compose.override.yml ]; then printf '%s\n' '请只保留一种 compose.override.yaml 或 compose.override.yml。' >&2; exit 1; fi
+if [ -f compose.override.yaml ]; then override_file=compose.override.yaml; elif [ -f compose.override.yml ]; then override_file=compose.override.yml; fi
+compose_args=(--project-directory "$PWD" -p "$compose_project" --env-file "$PWD/.env.image" -f "$PWD/compose.yaml" -f "$PWD/compose.https.yaml")
+if [ -f .env.install ]; then compose_args+=(--env-file "$PWD/.env.install"); fi
+if [ -n "$override_file" ]; then compose_args+=( -f "$PWD/$override_file" ); fi
+unset COMPOSE_FILE COMPOSE_PROJECT_NAME COMPOSE_PROFILES COMPOSE_ENV_FILES
+test "$(git branch --show-current)" = main
+test -z "$(git ls-files -- compose.override.yaml compose.override.yml backups)"
+worktree_state=$(git status --porcelain=v1 --untracked-files=all -- . ':(exclude)backups/**' ':(exclude)compose.override.yaml' ':(exclude)compose.override.yml')
+test -z "$worktree_state"
+[ -z "${PANEL_SECRET_KEY:-}" ] || { printf '%s\n' '检测到宿主环境内联 PANEL_SECRET_KEY，请使用密钥文件配置。' >&2; exit 1; }
+remote_url=$(git remote get-url "$remote_name")
+normalized_url=${remote_url%/}; normalized_url=${normalized_url%.git}
+case "$normalized_url" in
+  https://github.com/bobvhfhh/liangyi-network|git@github.com:bobvhfhh/liangyi-network|ssh://git@github.com/bobvhfhh/liangyi-network) ;;
+  *) printf '%s\n' 'remote_name 必须指向 bobvhfhh/liangyi-network。' >&2; exit 1 ;;
+esac
+git fetch "$remote_name" main
+target_revision=$(git rev-parse --verify 'FETCH_HEAD^{commit}')
+git merge-base --is-ancestor HEAD "$target_revision"
+docker compose "${compose_args[@]}" run --rm --no-deps --entrypoint /bin/sh panel -c 'test -z "${PANEL_SECRET_KEY:-}"' || { printf '%s\n' '检测到内联 PANEL_SECRET_KEY 或无法检查 Compose 环境，升级已停止。' >&2; exit 1; }
+backup_dir="backups/$(date -u +%Y%m%d-%H%M%SZ)"
+test ! -L backups
+test ! -e "$backup_dir"
+(umask 077 && mkdir -p -m 700 "$backup_dir")
+cp .env.image .env.image.previous
+cp .env.image "$backup_dir/.env.image"
+if [ -f .env.install ]; then cp .env.install "$backup_dir/.env.install"; fi
+if [ ! -f .env.install ]; then
+  printf 'PANEL_INSTALL_MODE=public\nPANEL_DOMAIN=%s\nPANEL_ALLOWED_CIDRS=%s\n' \
+    "$PANEL_DOMAIN" "$PANEL_ALLOWED_CIDRS" > "$backup_dir/manual.env"
+  chmod 600 "$backup_dir/manual.env"
+fi
+chmod 600 .env.image.previous "$backup_dir"/.env.*
+docker compose "${compose_args[@]}" stop panel proxy
+backup_uid=$(id -u)
+backup_gid=$(id -g)
+docker compose "${compose_args[@]}" run --rm --no-deps --user 0 --cap-add DAC_OVERRIDE --cap-add CHOWN --cap-add FOWNER --entrypoint /bin/sh -e BACKUP_UID="$backup_uid" -e BACKUP_GID="$backup_gid" -v "$PWD/$backup_dir:/backup" panel \
+  -c 'set -eu; data_dir=${DATA_DIR:-/data}; db_path=${SQLITE_PATH:-$data_dir/panel.sqlite}; key_path=${PANEL_SECRET_KEY_FILE:-${SECRET_KEY_PATH:-$data_dir/secret.key}}; test -s "$db_path"; test -s "$key_path"; mkdir -p /backup/data /backup/key; if [ -d "$data_dir" ]; then cp -a "$data_dir"/. /backup/data/; fi; cp -L "$db_path" /backup/data/panel.sqlite; for suffix in -wal -shm; do if [ -e "$db_path$suffix" ]; then cp -L "$db_path$suffix" "/backup/data/panel.sqlite$suffix"; fi; done; cp -L "$key_path" /backup/key/secret.key; test -s /backup/data/panel.sqlite; test -s /backup/key/secret.key; chown -R "$BACKUP_UID:$BACKUP_GID" /backup/data /backup/key; chmod -R go-rwx /backup/data /backup/key'
+git merge --ff-only "$target_revision"
+sh scripts/build-hardened.sh
+docker compose "${compose_args[@]}" up -d --wait
+docker compose "${compose_args[@]}" up -d --force-recreate --wait proxy
+```
+
+备份失败时不要继续合并或构建；面板会保持停止。恢复 `data/panel.sqlite` 和对应的 `key/secret.key` 时，先恢复 `.env.image`、数据库和密钥，再按同一组 Compose 参数启动。覆盖数据库前删除数据卷中残留的 `panel.sqlite-wal`、`panel.sqlite-shm`；若备份目录包含这两个文件，也与主库一起恢复。需要回退数据库格式时，同时恢复升级前的数据库与密钥。
+
+回退时请按部署方式选择一段命令。两段命令都会恢复旧镜像配置，保留原项目名并加载已有的 `.env.install` 和 Compose override 文件。公网部署还会加载 `compose.https.yaml`；没有 `.env.install` 时，公网回退命令会读取最近一次升级备份中的 `manual.env`。
+
+本地回退命令：
+
+```bash
+set -eu
+cd "$(git rev-parse --show-toplevel)"
+compose_project="${COMPOSE_PROJECT_NAME:-cloudflare-panel-hardened}"
+project_dir=$(pwd -P)
+digest=$(printf '%s' "$project_dir" | sha256sum)
+PANEL_INSTALL_OWNER=${digest%% *}
+[[ $PANEL_INSTALL_OWNER =~ ^[0-9a-f]{64}$ ]] || { printf '%s\n' 'cannot compute install owner.' >&2; exit 1; }
+export PANEL_INSTALL_OWNER
+unset COMPOSE_FILE COMPOSE_PROJECT_NAME COMPOSE_PROFILES COMPOSE_ENV_FILES
 cp .env.image .env.image.before-rollback
 cp .env.image.previous .env.image
-docker compose --env-file .env.image up -d --wait
+compose_args=(--project-directory "$PWD" -p "$compose_project" --env-file "$PWD/.env.image" -f "$PWD/compose.yaml")
+if [ -f .env.install ]; then compose_args+=(--env-file "$PWD/.env.install"); fi
+if [ -f compose.override.yaml ] && [ -f compose.override.yml ]; then printf '%s\n' '请只保留一种 compose.override.yaml 或 compose.override.yml。' >&2; exit 1; fi
+if [ -f compose.override.yaml ]; then compose_args+=( -f "$PWD/compose.override.yaml" ); elif [ -f compose.override.yml ]; then compose_args+=( -f "$PWD/compose.override.yml" ); fi
+docker compose "${compose_args[@]}" up -d --wait
 ```
 
-公网手动部署的启动命令需同时带上 `-f compose.yaml -f compose.https.yaml`，并保留域名与白名单环境变量；代理重建也必须使用这两个 Compose 文件和相同环境值。涉及不兼容数据库格式的回退，需同时恢复迁移前的数据库和对应密钥。本版 Token 表迁移保留旧账号，但旧上游版本不具备 Token 认证能力。
+公网回退命令：
+
+```bash
+set -eu
+cd "$(git rev-parse --show-toplevel)"
+compose_project="${COMPOSE_PROJECT_NAME:-cloudflare-panel-hardened}"
+project_dir=$(pwd -P)
+digest=$(printf '%s' "$project_dir" | sha256sum)
+PANEL_INSTALL_OWNER=${digest%% *}
+[[ $PANEL_INSTALL_OWNER =~ ^[0-9a-f]{64}$ ]] || { printf '%s\n' 'cannot compute install owner.' >&2; exit 1; }
+export PANEL_INSTALL_OWNER
+unset COMPOSE_FILE COMPOSE_PROJECT_NAME COMPOSE_PROFILES COMPOSE_ENV_FILES
+cp .env.image .env.image.before-rollback
+cp .env.image.previous .env.image
+compose_args=(--project-directory "$PWD" -p "$compose_project" --env-file "$PWD/.env.image" -f "$PWD/compose.yaml" -f "$PWD/compose.https.yaml")
+if [ -f .env.install ]; then
+  compose_args+=(--env-file "$PWD/.env.install")
+else
+  manual_env_file=$(find backups -mindepth 2 -maxdepth 2 -type f -name manual.env | sort | tail -n 1)
+  [ -n "$manual_env_file" ] || { printf '%s\n' '找不到公网手动部署的备份配置 manual.env。' >&2; exit 1; }
+  compose_args+=(--env-file "$PWD/$manual_env_file")
+fi
+if [ -f compose.override.yaml ] && [ -f compose.override.yml ]; then printf '%s\n' '请只保留一种 compose.override.yaml 或 compose.override.yml。' >&2; exit 1; fi
+if [ -f compose.override.yaml ]; then compose_args+=( -f "$PWD/compose.override.yaml" ); elif [ -f compose.override.yml ]; then compose_args+=( -f "$PWD/compose.override.yml" ); fi
+docker compose "${compose_args[@]}" up -d --wait
+```
+
+若需回退数据库格式，先恢复备份中的数据库与密钥；使用主机密钥挂载或其他 override 时，把升级时的相同 `-f` 参数追加到回退命令。
 
 ## 手写 D1 SQL
 

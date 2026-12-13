@@ -1,0 +1,16 @@
+.about-content { width: min(100%, 980px); display: grid; gap: 20px; }
+.about-hero-panel, .about-panel { padding: 24px 28px; }
+.about-hero-panel { display: flex; justify-content: space-between; align-items: center; gap: 20px; }
+.about-hero-panel h2 { margin: 12px 0 8px; }
+.about-hero-panel p, .about-panel p { color: var(--muted); font-size: 14px; line-height: 1.7; }
+.about-hero-panel p { margin: 0; }
+.about-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+.about-toolbar h3 { margin: 0; }
+.about-toolbar p { margin: 6px 0 0; }
+.about-version-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 20px; }
+.about-version-grid > div { border: 1px solid var(--line); border-radius: 8px; padding: 16px; display: grid; gap: 8px; min-width: 0; }
+.about-version-grid span { color: var(--muted); font-size: 13px; }
+.about-version-grid strong { overflow-wrap: anywhere; }
+.about-command { margin: 18px 0 14px; padding: 16px; border-radius: 8px; background: var(--soft); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; font: 13px/1.7 Consolas, monospace; }
+.about-panel a { color: var(--blue); }
+@media (max-width: 640px) { .about-hero-panel, .about-panel { padding: 20px 18px; } .about-version-grid { grid-template-columns: 1fr; } .about-toolbar .primary-button, .about-toolbar .ghost-button { width: 100%; } }

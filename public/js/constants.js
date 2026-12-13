@@ -1,6 +1,7 @@
 export const githubIssueUrl = "https://github.com/bobvhfhh/liangyi-network/issues/new";
 
 export const navItems = [
+  ["about", "settings", "关于与更新"],
   ["domain", "globe", "域名管理"],
   ["speed", "zap", "一键加速"],
   ["saas", "shield", "SaaS优选"],
@@ -18,6 +19,12 @@ export const navItems = [
 ];
 
 export const navFeatureMeta = {
+  about: {
+    title: "关于与更新",
+    description: "查看当前版本、检查最新版本并复制安全的原目录升级命令。",
+    badge: "ABOUT",
+    fields: ["当前版本", "上游版本", "升级命令", "项目仓库"],
+  },
   speed: {
     title: "一键加速域名配置",
     description: "配置访问域名、源站域名、自有回退源和可信优选域名。",

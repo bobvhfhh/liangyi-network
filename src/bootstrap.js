@@ -40,8 +40,12 @@ import { SslSettingsController } from "./controllers/ssl-settings-controller.js"
 import { WorkersController } from "./controllers/workers-controller.js";
 import { ZonesController } from "./controllers/zones-controller.js";
 import { createApp } from "./app.js";
+import { createAboutController } from "./controllers/about-controller.js";
+import { AboutService } from "./services/about-service.js";
 
 export function createContainer(config, { logger = console } = {}) {
+  const aboutService = new AboutService();
+  const aboutController = createAboutController({ aboutService });
   const persistentSecretService = new PersistentSecretService({
     externalSecret: config.database.secretKey,
     externalSecretPath: config.database.secretKeyFile,
@@ -172,6 +176,7 @@ export function createContainer(config, { logger = console } = {}) {
 
   return {
     app: createApp({
+      aboutController,
       analyticsController,
       automationController,
       cacheSettingsController,
@@ -201,6 +206,8 @@ export function createContainer(config, { logger = console } = {}) {
     }),
     analyticsController,
     analyticsService,
+    aboutController,
+    aboutService,
     automationController,
     automationService,
     cacheSettingsController,

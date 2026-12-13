@@ -32,7 +32,8 @@ function requestHeaders(headers = {}, method = "GET", url = "") {
     cloudflareAccountId &&
     String(url).startsWith("/api/") &&
     !String(url).startsWith("/api/session/") &&
-    !String(url).startsWith("/api/setup/")
+    !String(url).startsWith("/api/setup/") &&
+    !["/api/about", "/api/about/update-check"].includes(String(url).split("?", 1)[0])
   ) {
     nextHeaders["X-Cloudflare-Account-Id"] = cloudflareAccountId;
   }
@@ -98,6 +99,20 @@ export async function fetchZone(zoneId) {
 export async function fetchSessionStatus() {
   const response = await apiFetch("/api/session/status");
   return readJson(response, "读取连接状态失败");
+}
+
+export async function fetchAbout() {
+  const response = await apiFetch("/api/about");
+  const payload = await readJson(response, "Failed to read version information");
+
+  return payload.about;
+}
+
+export async function checkForUpdate() {
+  const response = await apiFetch("/api/about/update-check");
+  const payload = await readJson(response, "Failed to check for updates");
+
+  return payload.update;
 }
 
 export async function fetchSetupSecret(setupToken = "") {

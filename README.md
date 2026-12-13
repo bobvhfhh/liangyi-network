@@ -6,7 +6,8 @@
 
 本项目复刻自 [baize-projects/network](https://github.com/baize-projects/network) 的 `main` 分支，基于提交 [`9ec46c492c9a6053019ad5529fa63b96d628b97d`](https://github.com/baize-projects/network/commit/9ec46c492c9a6053019ad5529fa63b96d628b97d) 继续开发，保留上游源码历史与 `heichi233` 的 MIT 署名。
 
-**两仪**使用阴阳相生的太极图作为标识。仓库名 `liangyi-network` 中，`liangyi` 是“两仪”的拼音，`network` 表示网络管理。当前版本为 **`0.1.1-hardened.14`**，源码维护于 [bobvhfhh/liangyi-network](https://github.com/bobvhfhh/liangyi-network)。图标的来源与授权见[图片说明](./docs/ASSETS.md)。
+**两仪**使用阴阳相生的太极图作为标识。仓库名 `liangyi-network` 中，`liangyi` 是“两仪”的拼音，`network` 表示网络管理。当前版本为 **`0.1.1-hardened.15`**，源码维护于 [bobvhfhh/liangyi-network](https://github.com/bobvhfhh/liangyi-network)。图标的来源与授权见[图片说明](./docs/ASSETS.md)。
+登录面板后，可在全局功能的“关于与更新”中查看当前版本、检查 GitHub 最新版本并复制原目录升级命令。
 
 ## 一条命令安装
 
@@ -25,7 +26,7 @@ git clone --depth 1 --branch main https://github.com/bobvhfhh/liangyi-network.gi
 
 打开显示的地址，输入初始化口令，创建管理员、绑定身份验证器的 **TOTP**，再填写 Cloudflare **API Token** 即可使用。[DNS 最小权限设置见下方](#cloudflare-最小权限)。
 
-安装中断后，保留原目录，在该目录内运行 `bash scripts/install.sh` 继续；仍在 clone 时的父目录则运行 `bash liangyi-network/scripts/install.sh`。已有安装的更新与从旧名 `baize-network-hardened` 升级，按[升级说明](./DEPLOYMENT.md#升级与回退)在原安装目录操作。
+安装中断后，保留原目录，在该目录内运行 `bash scripts/install.sh` 继续；仍在 clone 时的父目录则运行 `bash liangyi-network/scripts/install.sh`。已有安装的更新与从旧名 `baize-network-hardened` 升级，按[升级说明](./DEPLOYMENT.md#升级与回退)在原安装目录操作。若当前安装版本还没有“关于与更新”页面，首次升级请使用该文档中的手动 Compose 步骤；升级完成后即可从页面复制后续命令。
 
 ## 功能
 
@@ -154,22 +155,11 @@ DigitalPlat 的[公开说明](https://github.com/DigitalPlatDev/FreeDomain/blob/
 
 接口依据：[DNSHE API](https://github.com/dnshe/DNSHE-FreeDomains/blob/main/docs/api.md)、[Gname API](https://apidoc.gname.club/zh-cn/2083398m0)、[Cloudflare for SaaS](https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/start/getting-started/)。
 
-### 现有 Docker 安装更新到本功能分支
+### 现有安装更新
 
-在原安装目录停止面板，并按 [数据迁移与密钥](./DEPLOYMENT.md#数据迁移与密钥)备份数据库和对应密钥，再执行：
+安装向导部署后，在“关于与更新”页面复制升级命令。命令会检查当前目录、`main` 分支、工作区状态和指向两仪仓库的 Git 远端；确认可以快进后，停止面板并备份数据库、正在使用的密钥及安装配置，再构建和启动新版本。远端名可以是 `origin` 或 `publication`。
 
-```bash
-bash scripts/panel.sh stop
-cp .env.image .env.image.previous
-git fetch origin codex/saas-free-domains-2026-12-12
-git switch codex/saas-free-domains-2026-12-12
-git pull --ff-only origin codex/saas-free-domains-2026-12-12
-sh scripts/build-hardened.sh
-bash scripts/panel.sh start
-bash scripts/panel.sh apply
-```
-
-工作区有源码修改时先保存，再切分支。`build-hardened.sh` 从已提交源码构建镜像并更新 `.env.image`；原 `.env.install` 和数据卷继续使用。手动 Compose 部署的启动与回退按 [升级与回退](./DEPLOYMENT.md#升级与回退)执行，将更新源码的分支替换为上面的功能分支。
+该命令适用于安装向导部署。手动 Compose 部署请按 [DEPLOYMENT.md 的升级步骤](./DEPLOYMENT.md#升级与回退)执行，并保留原部署的 Compose 项目名、配置文件和环境参数。
 
 ### 日常管理
 
