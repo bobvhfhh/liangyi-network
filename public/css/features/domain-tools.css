@@ -42,3 +42,24 @@
   .tool-buttons { width: 100%; }
   .tool-buttons button { flex: 1 1 auto; }
 }
+.free-domains-content .provider-hero { display: flex; align-items: center; justify-content: space-between; gap: 24px; }
+.provider-summary { display: flex; gap: 32px; flex-shrink: 0; }
+.provider-summary > div { display: grid; gap: 6px; }
+.provider-summary strong { color: var(--text); font-size: 28px; font-weight: 650; }
+.provider-summary span { color: var(--muted); font-size: 12px; }
+.provider-connection summary { cursor: pointer; color: var(--text); font-weight: 600; font-size: 16px; }
+.provider-connection summary span { margin-left: 12px; color: var(--muted); font-weight: 400; font-size: 12px; }
+.provider-connection[open] summary { margin-bottom: 20px; }
+.provider-connection .tool-record-form { margin-bottom: 0; }
+.provider-inventory { min-height: 180px; }
+.provider-domain h3 { font-size: 17px; }
+.provider-domain.tool-selected { background: var(--blue-weak); }
+.provider-domain .tool-status { margin-right: 8px; }
+.provider-expiry { font-size: 12px; }
+.provider-legacy { border-left: 3px solid var(--blue); padding-left: 12px; }
+@media (max-width: 620px) {
+  .free-domains-content .provider-hero { align-items: flex-start; flex-direction: column; }
+  .provider-summary { width: 100%; border-top: 1px solid var(--line); padding-top: 16px; }
+  .provider-summary > div { flex: 1; }
+  .provider-domain .tool-toolbar > div { width: 100%; }
+}

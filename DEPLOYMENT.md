@@ -216,9 +216,9 @@ GitHub Actions 配置了 Docker Hub 凭据时，默认镜像仓库名跟随新�
 
 ### 安装向导部署
 
-在“关于与更新”页面复制升级命令，并在服务器的 Bash 终端执行。命令只适用于默认安装向导配置，运行前会确认当前分支为 `main`、代码改动已提交、Git 远端指向 `bobvhfhh/liangyi-network`，并且远端 `main` 可快进。它会先确认 `.env.image` 是普通文件且指向的固定镜像存在，再通过当前 Compose 配置启动一次性 shell，检查服务有效环境中没有内联密钥；随后在停服前创建权限为 `0700` 的时间戳备份目录并保存安装配置。停服后通过当前 Compose 服务备份数据库和密钥卷，在容器内校验两者非空并将备份归还给执行用户，再合并、构建和启动。构建前会用该安装目录专属标签保留当前固定镜像，供 `.env.image.previous` 回退使用。该标签只保留最近一次构建前的镜像；普通 `docker image prune` 会保留带标签镜像，`docker image prune -a` 可能删除未被容器使用的回退镜像。若固定镜像缺失，升级会在停服前停止。安装向导中断恢复仅适用于当前 `HEAD` 与 `.env.install` 中的 `PANEL_INSTALL_REVISION` 相同；若版本已更新，请按对应 Compose 参数使用手动升级与回退步骤。公网安装会自动带上 `compose.https.yaml`。自定义 Compose、手动部署或主机密钥挂载请使用下方对应的 Compose 步骤。
+在服务器原安装目录执行 `bash scripts/upgrade.sh`，也可从“关于与更新”页面复制这一行命令。命令只适用于默认安装向导配置，运行前会确认当前分支为 `main`、代码改动已提交、Git 远端指向 `bobvhfhh/liangyi-network`，并且远端 `main` 可快进。它会先确认 `.env.image` 是普通文件且指向的固定镜像存在，再通过当前 Compose 配置启动一次性 shell，检查服务有效环境中没有内联密钥；随后在停服前创建权限为 `0700` 的时间戳备份目录并保存安装配置。停服后通过当前 Compose 服务备份数据库和密钥卷，在容器内校验两者非空并将备份归还给执行用户，再合并、构建和启动。构建前会用该安装目录专属标签保留当前固定镜像，供 `.env.image.previous` 回退使用。该标签只保留最近一次构建前的镜像；普通 `docker image prune` 会保留带标签镜像，`docker image prune -a` 可能删除未被容器使用的回退镜像。若固定镜像缺失，升级会在停服前停止。安装向导中断恢复仅适用于当前 `HEAD` 与 `.env.install` 中的 `PANEL_INSTALL_REVISION` 相同；若版本已更新，请按对应 Compose 参数使用手动升级与回退步骤。公网安装会自动带上 `compose.https.yaml`。自定义 Compose、手动部署或主机密钥挂载请使用下方对应的 Compose 步骤。
 
-执行前先把命令保存到本地文本。备份校验或合并前置检查失败时，不会继续构建；数据库或密钥备份缺失时，命令在合并代码前停止。面板会保持停止，修复配置或确认备份后再继续。旧安装尚未包含“关于与更新”页面时，直接使用下方与原 Compose 参数一致的手动步骤完成首次升级，升级完成后即可在页面复制后续命令。
+执行前先把命令保存到本地文本。备份校验或合并前置检查失败时，不会继续构建；数据库或密钥备份缺失时，命令在合并代码前停止。面板会保持停止，修复配置或确认备份后再继续。旧安装尚未包含 `scripts/upgrade.sh` 时，直接使用下方与原 Compose 参数一致的手动步骤完成首次升级，升级完成后即可在页面复制后续命令。
 
 升级过程分阶段失败时按下面顺序恢复：
 
@@ -239,7 +239,7 @@ bash scripts/panel.sh start
 
 手动部署请分别使用本地或公网对应的 Compose 文件，并将下面变量中的项目名、远端和环境文件改成该安装原有配置。公网模式的 Compose 文件必须包含 `compose.https.yaml`。
 
-若安装向导旧版尚无“关于与更新”页面，可用这里的手动命令完成首次升级；命令按当前目录保留向导安装的所有权标签。纯手动 Compose 部署继续使用 Compose 管理；其既有 `manual` 卷/网络标签不会转换成向导安装所有权，不能直接切换到 `scripts/panel.sh` 管理。
+若安装向导旧版尚无 `scripts/upgrade.sh`，可用这里的手动命令完成首次升级；命令按当前目录保留向导安装的所有权标签。纯手动 Compose 部署继续使用 Compose 管理；其既有 `manual` 卷/网络标签不会转换成向导安装所有权，不能直接切换到 `scripts/panel.sh` 管理。
 
 手动升级会检查工作树改动；本地 `backups/` 目录和 `compose.override.yaml`/`compose.override.yml` 必须未被 Git 跟踪，以支持从旧版首次升级和之后重复升级。Override 只允许存在一种；其他 tracked 或 untracked 改动会阻止升级。升级前会通过当前 Compose 配置启动一次性 shell，检查服务有效环境中没有内联 `PANEL_SECRET_KEY`，包括 `env_file` 注入的变量；如有，请改用 `PANEL_SECRET_KEY_FILE` 指向的密钥文件。
 

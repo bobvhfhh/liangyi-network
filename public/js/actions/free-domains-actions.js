@@ -61,12 +61,15 @@ export function createFreeDomainsActions({ renderApp }) {
     if (!active() || state.freeDomains.loading || state.freeDomains.saving) return;
     const ctx = context(); ctx.model.saving = true; ctx.model.notice = ""; renderApp();
     try {
-      await operation(ctx);
+      const result = await operation(ctx);
       if (!ctx.current()) return;
-      apply(ctx.model); ctx.model.notice = success; ctx.model.saving = false;
+      apply(ctx.model, result); ctx.model.notice = success; ctx.model.saving = false;
       if (refresh === "records") await loadProviderRecords(); else if (refresh === "domains") await loadFreeDomains();
     } catch (error) { if (ctx.current()) ctx.model.notice = error.message; }
     finally { if (ctx.current()) { ctx.model.saving = false; renderApp(); } }
+  }
+  function toggleProviderConnection(event) {
+    if (active() && event.currentTarget.isConnected) state.freeDomains.accountFormOpen = !event.currentTarget.parentElement.open;
   }
   function changeProviderType(event) {
     if (!active() || state.freeDomains.saving) return;
@@ -80,13 +83,13 @@ export function createFreeDomainsActions({ renderApp }) {
     const form = new FormData(document.querySelector("#provider-account-form"));
     const body = Object.fromEntries(["provider", "name", "apiKey", "apiSecret"].map((key) => [key, String(form.get(key) || "")]));
     state.freeDomains.accountProvider = body.provider; state.freeDomains.accountNameDraft = body.name;
-    await write(() => createProviderAccount(body), "服务商账号已保存。", "domains", (model) => { model.accountNameDraft = ""; });
+    await write(() => createProviderAccount(body), "服务商连接已保存。", "domains", (model, created) => { model.accountNameDraft = ""; model.accountFormOpen = false; model.accountId = created.id; model.domainName = ""; });
   }
   async function disconnectProviderAccount() {
     if (!active() || !account() || state.freeDomains.loading || state.freeDomains.saving) return;
     const selected = account();
     if (!window.confirm(`移除连接“${selected.name}”？已注册域名及远端 DNS 记录会保留。`)) return;
-    await write(() => deleteProviderAccount(selected.id), "服务商连接已移除。", "domains", (model) => { model.accountId = ""; model.recordDraft = createProviderRecordDraft(); });
+    await write(() => deleteProviderAccount(selected.id), "服务商连接已移除。", "domains", (model) => { model.accountId = ""; model.accountFormOpen = null; model.recordDraft = createProviderRecordDraft(); });
   }
   async function submitImportedDomain(event) {
     event.preventDefault();
@@ -133,5 +136,5 @@ export function createFreeDomainsActions({ renderApp }) {
     if (!record || !window.confirm(`删除 ${record.name} 的 ${record.type} 记录？\n${record.content}`)) return;
     await write((ctx) => removeProviderRecord(ctx.accountId, ctx.domain, id), "DNS 记录已删除。", "records", (model) => { if (model.recordDraft.id === id) model.recordDraft = createProviderRecordDraft(); });
   }
-  return { loadFreeDomains, ensureFreeDomainsLoaded, changeProviderAccount, selectProviderDomain, loadProviderRecords, changeProviderType, submitProviderAccount, disconnectProviderAccount, submitImportedDomain, removeImportedDomain, draftProviderRecord, editProviderRecord, cancelProviderRecord, submitProviderRecord, deleteProviderRecord };
+  return { loadFreeDomains, ensureFreeDomainsLoaded, changeProviderAccount, selectProviderDomain, loadProviderRecords, toggleProviderConnection, changeProviderType, submitProviderAccount, disconnectProviderAccount, submitImportedDomain, removeImportedDomain, draftProviderRecord, editProviderRecord, cancelProviderRecord, submitProviderRecord, deleteProviderRecord };
 }

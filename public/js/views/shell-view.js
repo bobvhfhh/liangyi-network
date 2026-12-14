@@ -1,4 +1,4 @@
-import { githubIssueUrl, navItems, zoneNavItems } from "../constants.js";
+import { navItems, zoneNavItems } from "../constants.js";
 import { icon } from "../icons.js";
 import { state } from "../state.js";
 import { escapeHtml, topbarTitle } from "../utils.js";
@@ -8,15 +8,6 @@ import { renderNameserverDialog } from "./nameserver-view.js";
 function renderNav() {
   return navItems
     .map(([id, iconName, label]) => {
-      if (id === "needs") {
-        return `
-          <a class="nav-item" href="${githubIssueUrl}" target="_blank" rel="noreferrer">
-            <span class="nav-icon">${icon(iconName)}</span>
-            <span>${escapeHtml(label)}</span>
-          </a>
-        `;
-      }
-
       return `
         <button class="nav-item ${id === state.mainSection ? "active" : ""}" type="button" data-main-section="${escapeHtml(id)}">
           <span class="nav-icon">${icon(iconName)}</span>

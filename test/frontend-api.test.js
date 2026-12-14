@@ -341,7 +341,7 @@ test("shell renders compact Cloudflare account add dialog", () => {
 
     renderShell("<section>content</section>");
 
-    assert.match(app.innerHTML, /href="https:\/\/github\.com\/bobvhfhh\/liangyi-network\/issues\/new"/);
+    assert.doesNotMatch(app.innerHTML, /需求开发|issues\/new/);
     assert.match(app.innerHTML, /id="cloudflare-account-open"/);
     assert.match(app.innerHTML, /添加 Cloudflare 账号/);
     assert.match(app.innerHTML, /id="cloudflare-account-create-form"/);

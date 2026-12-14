@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -10,6 +9,11 @@ import { FreeDomainsService } from "../src/services/free-domains-service.js";
 import { FreeDomainsController } from "../src/controllers/free-domains-controller.js";
 
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status });
+function legacyAccount(service, name) {
+  const account = service.store.createDomainProviderAccount({ provider: "digitalplat", name, apiKey: "", apiSecret: "" });
+  return service.listAccounts().find(item => item.id === account.id);
+}
+
 const domain = { id: 7, full_domain: "demo.example.net", status: "active", expires_at: "2027-12-12" };
 const record = { id: 31, name: "demo.example.net", type: "A", content: "127.0.0.1", ttl: 600, priority: null };
 
@@ -39,8 +43,8 @@ test("provider accounts encrypt both credentials and expose only safe metadata",
 
 test("DigitalPlat stores a manual per-account domain inventory with expiry and no network calls", async (t) => {
   const { service } = await fixture(t);
-  const a = service.createAccount({ provider: "digitalplat", name: "Manual" });
-  const b = service.createAccount({ provider: "digitalplat", name: "Other" });
+  const a = legacyAccount(service, "Manual");
+  const b = legacyAccount(service, "Other");
   assert.equal(a.mode, "manual");
   assert.equal(a.capabilities.dns, false);
   const saved = service.importDomain(a.id, { name: "Demo.Example.NET", expiresAt: "2027-12-12", nameServers: ["ns.example.net"] });
@@ -50,7 +54,7 @@ test("DigitalPlat stores a manual per-account domain inventory with expiry and n
   assert.deepEqual(await service.listDomains(b.id), []);
   assert.throws(() => service.importDomain(a.id, { name: "evil/path" }), /域名/);
   assert.throws(() => service.importDomain(a.id, { name: "valid.net", expiresAt: "2027-02-30" }), /到期/);
-  await assert.rejects(service.listRecords(a.id, saved.name), /手动/);
+  await assert.rejects(service.listRecords(a.id, saved.name), /DNS/);
   service.removeImportedDomain(a.id, saved.name);
   assert.deepEqual(await service.listDomains(a.id), []);
 });
@@ -104,30 +108,6 @@ test("DNSHE writes relative names with modify and verifies record/domain ownersh
   assert.equal(writes[2].action, "delete");
 });
 
-test("Gname signs sorted trimmed PHP-urlencoded parameters and maps actual paginated fields", async (t) => {
-  const requests = [];
-  const { service } = await fixture(t, async (url, options) => {
-    const p = new URLSearchParams(options.body); requests.push({ url: String(url), p });
-    assert.equal(new URL(url).origin, "https://api.gname.net");
-    assert.equal(options.headers["Content-Type"], "application/x-www-form-urlencoded");
-    const token = p.get("gntoken"); p.delete("gntoken");
-    const encode = (v) => encodeURIComponent(v.trim()).replace(/[!'()*~]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`).replace(/%20/g, "+");
-    const signed = [...p.keys()].sort().map((key) => `${key}=${encode(p.get(key))}`).join("&") + "app-secret";
-    assert.equal(token, createHash("md5").update(signed).digest("hex").toUpperCase());
-    if (String(url).endsWith("/resolution/list")) return json({ code: 1, count: "1", page: 1, pagesize: 100, data: [{ id: "5", ym: "demo.net", zjt: "www", lx: "TXT", jxz: "a &~value", mx: "0", xlid: "0", zt: "1" }] });
-    return json({ code: 1, count: "1", page: 1, pagesize: 100, data: [{ id: "2", ym: "demo.net", zt: "9992", dqsj: "2027-01-01", ymdns: "ns1.example.net,ns2.example.net" }] });
-  });
-  const a = service.createAccount({ provider: "gname", name: "API", apiKey: " app-id ", apiSecret: " app-secret " });
-  const domains = await service.listDomains(a.id);
-  assert.deepEqual(domains[0].nameServers, ["ns1.example.net", "ns2.example.net"]);
-  assert.equal(domains[0].status, "9992");
-  const records = await service.listRecords(a.id, "demo.net");
-  assert.equal(records[0].ttl, null);
-  assert.equal(records[0].name, "www.demo.net");
-  assert.equal(records[0].content, "a &~value");
-  assert.ok(requests.some((r) => r.url.endsWith("/domain/list")));
-});
-
 test("provider malformed pagination and structures fail instead of silently truncating", async (t) => {
   for (const response of [
     { success: true, subdomains: {}, pagination: null },
@@ -170,10 +150,10 @@ test("record validation rejects invalid address, out-of-domain names and unsuppo
 test("free domains controller decodes path parameters once and returns response envelopes", async (t) => {
   const { service } = await fixture(t);
   const controller = new FreeDomainsController({ freeDomainsService: service });
-  const request = Readable.from([Buffer.from(JSON.stringify({ provider: "digitalplat", name: "Manual" }))]);
+  const request = Readable.from([Buffer.from(JSON.stringify({ provider: "dnshe", name: "API", apiKey: "key", apiSecret: "secret" }))]);
   const created = await controller.createAccount({ request });
   assert.equal(created.statusCode, 201);
-  const accountId = encodeURIComponent(created.body.account.id);
+  const accountId = encodeURIComponent(legacyAccount(service, "Manual").id);
   const imported = await controller.importDomain({ params: { accountId }, request: Readable.from([Buffer.from('{"name":"demo.net"}')]) });
   assert.equal(imported.body.domain.name, "demo.net");
   assert.equal((await controller.listDomains({ params: { accountId } })).body.domains.length, 1);
@@ -227,64 +207,6 @@ test("provider body timeout cancels the stream instead of leaving it locked and 
   assert.equal(body.locked, false);
 });
 
-test("Gname DNS CRUD preserves the record line, sends documented fields and never retries failed writes", async (t) => {
-  const writes = [];
-  let failWrite = false;
-  const { service } = await fixture(t, async (url, options) => {
-    const path = new URL(url).pathname;
-    const fields = Object.fromEntries(new URLSearchParams(options.body));
-    if (path.endsWith("/domain/list")) return json({ code: 1, count: 1, page: 1, pagesize: 100, data: [{ id: 2, ym: "demo.net", dqsj: "2027-01-01" }] });
-    if (path.endsWith("/resolution/list")) return json({ code: 1, count: 1, page: 1, pagesize: 100, data: [{ id: 5, ym: "demo.net", zjt: "www", lx: "TXT", jxz: "old", xlid: 8 }] });
-    writes.push({ path, fields });
-    return failWrite ? json({ code: -1, msg: "secret-sensitive" }) : json({ code: 1, data: 6 });
-  });
-  const a = service.createAccount({ provider: "gname", name: "API", apiKey: "key", apiSecret: "secret-sensitive" });
-  assert.equal(a.capabilities.recordTypes.includes("AAAA"), false);
-  await assert.rejects(service.saveRecord(a.id, "demo.net", { name: "@", type: "MX", content: "mx.example.net", ttl: 601 }), (e) => e.statusCode === 400);
-  assert.equal(writes.length, 0);
-  const created = await service.saveRecord(a.id, "demo.net", { name: "@", type: "MX", content: "mx.example.net", ttl: 600, priority: 10 });
-  assert.equal(created.id, "6");
-  assert.equal(writes[0].path, "/api/resolution/add");
-  assert.equal(writes[0].fields.ym, "demo.net");
-  assert.equal(writes[0].fields.zj, "@");
-  assert.equal(writes[0].fields.jlz, "mx.example.net");
-  assert.equal(writes[0].fields.mx, "10");
-  const updated = await service.saveRecord(a.id, "demo.net", { name: "www", type: "TXT", content: "new", ttl: 86400 }, "5");
-  assert.equal(updated.id, "5");
-  assert.equal(writes[1].path, "/api/resolution/edit");
-  assert.equal(writes[1].fields.xl, "8");
-  assert.equal(writes[1].fields.jxid, "5");
-  assert.equal(writes[1].fields.ttl, "86400");
-  await assert.rejects(service.deleteRecord(a.id, "demo.net", "unknown"), (e) => e.statusCode === 404);
-  await service.deleteRecord(a.id, "demo.net", "5");
-  assert.equal(writes[2].path, "/api/resolution/delete");
-  assert.equal(writes[2].fields.ym, "demo.net");
-  assert.equal(writes[2].fields.jxid, "5");
-  failWrite = true;
-  await assert.rejects(service.saveRecord(a.id, "demo.net", { name: "@", type: "A", content: "127.0.0.2" }), (e) => e.statusCode === 502 && !e.message.includes("secret-sensitive"));
-  assert.equal(writes.length, 4);
-});
-
-test("Gname new non-MX records use the documented 600 TTL while MX and edits keep their ranges", async (t) => {
-  const writes = [];
-  const { service } = await fixture(t, async (url, options) => {
-    const path = new URL(url).pathname;
-    if (path.endsWith("/domain/list")) return json({ code: 1, count: 1, page: 1, pagesize: 100, data: [{ id: 2, ym: "demo.net" }] });
-    writes.push(Object.fromEntries(new URLSearchParams(options.body)));
-    return json({ code: 1, data: writes.length + 10 });
-  });
-  const account = service.createAccount({ provider: "gname", name: "API", apiKey: "id", apiSecret: "secret" });
-  for (const ttl of [1, 599, 601, 86400]) {
-    await assert.rejects(service.saveRecord(account.id, "demo.net", { name: "@", type: "A", content: "127.0.0.1", ttl }), (error) => error.statusCode === 400);
-  }
-  assert.equal(writes.length, 0);
-  await service.saveRecord(account.id, "demo.net", { name: "@", type: "A", content: "127.0.0.1", ttl: 600 });
-  await service.saveRecord(account.id, "demo.net", { name: "@", type: "MX", content: "mx.demo.net", priority: 10, ttl: 1 });
-  assert.equal(writes[0].ttl, "600");
-  assert.equal(writes[1].ttl, "1");
-  assert.equal(writes.length, 2);
-});
-
 test("DNSHE rejects record count mismatches before editing any record", async (t) => {
   let writes = 0;
   const { service } = await fixture(t, async (url, options) => {
@@ -310,30 +232,10 @@ test("DNS TTL and priority reject non-scalar JSON values before any write", asyn
   assert.equal(writes, 0);
 });
 
-test("Gname paginates all domains and rejects changing totals, duplicates and foreign record domains", async (t) => {
-  const { service } = await fixture(t, async (url, options) => {
-    const page = new URLSearchParams(options.body).get("page");
-    return json({ code: 1, count: 2, page: Number(page), pagesize: 1, data: [{ id: page, ym: page === "1" ? "first.net" : "second.net" }] });
-  });
-  const a = service.createAccount({ provider: "gname", name: "API", apiKey: "key", apiSecret: "secret" });
-  assert.deepEqual((await service.listDomains(a.id)).map((d) => d.name), ["first.net", "second.net"]);
-  for (const mode of ["changing-total", "duplicate-id", "wrong-page"]) {
-    service.fetchImpl = async (url, options) => {
-      const page = Number(new URLSearchParams(options.body).get("page"));
-      return json({ code: 1, count: mode === "changing-total" && page === 2 ? 3 : 2, page: mode === "wrong-page" ? 9 : page, pagesize: 1, data: [{ id: mode === "duplicate-id" ? 1 : page, ym: `${page}.example.net` }] });
-    };
-    await assert.rejects(service.listDomains(a.id), (e) => e.statusCode === 502);
-  }
-  service.fetchImpl = async (url) => json(String(url).endsWith("/domain/list")
-    ? { code: 1, count: 1, page: 1, pagesize: 100, data: [{ id: 1, ym: "first.net" }] }
-    : { code: 1, count: 1, page: 1, pagesize: 100, data: [{ id: 2, ym: "foreign.net", zjt: "www", lx: "A", jxz: "127.0.0.1" }] });
-  await assert.rejects(service.deleteRecord(a.id, "first.net", "2"), (e) => e.statusCode === 502);
-});
-
 test("deleting a provider account cascades its inventory and preserves other accounts", async (t) => {
   const { service, store } = await fixture(t);
-  const a = service.createAccount({ provider: "digitalplat", name: "A" });
-  const b = service.createAccount({ provider: "digitalplat", name: "B" });
+  const a = legacyAccount(service, "A");
+  const b = legacyAccount(service, "B");
   service.importDomain(a.id, { name: "demo.net", expiresAt: "2020-01-01" });
   service.importDomain(b.id, { name: "demo.net" });
   assert.equal((await service.listDomains(a.id))[0].status, "expired");

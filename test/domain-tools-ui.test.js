@@ -45,6 +45,20 @@ test("SaaS account reset discards late reads and keeps the new request loading",
   assert.equal(state.saas.overview.zone.id, "zone-b");
 });
 
+test("DigitalPlat connection requests one Token and hides removed Gname fields", (t) => {
+  setup(t, "free");
+  state.freeDomains.accountProvider = "digitalplat";
+  const app = {};
+  document.querySelector = () => app;
+  renderFreeDomainsView();
+  assert.match(app.innerHTML, /API Token/);
+  assert.match(app.innerHTML, /name="apiKey"[^>]*required/);
+  assert.doesNotMatch(app.innerHTML, /name="apiSecret"|Gname|APPID|APPKEY/);
+  state.freeDomains.accountProvider = "dnshe";
+  renderFreeDomainsView();
+  assert.match(app.innerHTML, /name="apiSecret"[^>]*required/);
+});
+
 test("SaaS failed writes keep the submitted draft, reject duplicate writes and preserve validation errors", async (t) => {
   const { saas, requests, fields } = setup(t, "saas");
   Object.assign(state.saas, { zoneId: "zone-a", overview, loaded: true });
@@ -126,40 +140,6 @@ test("unsupported existing DNS types cannot silently become a supported type in 
   assert.match(state.freeDomains.notice, /类型/);
 });
 
-test("Gname TTL input reflects create-type and edit-specific limits", (t) => {
-  setup(t, "free");
-  const gname = { ...provider, id: "gname-a", provider: "gname", capabilities: { dns: true, importDomains: false, recordTypes: ["A", "CNAME", "TXT", "MX"] } };
-  Object.assign(state.freeDomains, { accounts: [gname], accountId: gname.id, domainName: "customer.test", loaded: true, recordsLoaded: true });
-  const app = {};
-  document.querySelector = () => app;
-  renderFreeDomainsView();
-  assert.match(app.innerHTML, /<input name="ttl" type="number" min="600" max="600"/);
-  state.freeDomains.recordDraft.type = "MX";
-  renderFreeDomainsView();
-  assert.match(app.innerHTML, /<input name="ttl" type="number" min="1" max="600"/);
-  state.freeDomains.recordDraft.id = "record-a";
-  renderFreeDomainsView();
-  assert.match(app.innerHTML, /<input name="ttl" type="number" min="1" max="86400"/);
-});
-
-test("changing a new Gname record from A to MX updates the rendered TTL bounds and keeps typed content", (t) => {
-  setup(t, "free");
-  const gname = { ...provider, id: "gname-a", provider: "gname", capabilities: { dns: true, recordTypes: ["A", "CNAME", "TXT", "MX"] } };
-  Object.assign(state.freeDomains, { accounts: [gname], accountId: gname.id, domainName: "customer.test", loaded: true, recordsLoaded: true });
-  const app = {};
-  document.querySelector = () => app;
-  const free = createFreeDomainsActions({ renderApp: renderFreeDomainsView });
-  renderFreeDomainsView();
-  assert.match(app.innerHTML, /<input name="ttl" type="number" min="600" max="600"/);
-  free.draftProviderRecord({ target: { name: "content", value: "mx.customer.test" } });
-  free.draftProviderRecord({ target: { name: "type", value: "MX" } });
-  assert.match(app.innerHTML, /<input name="ttl" type="number" min="1" max="600"/);
-  assert.equal(state.freeDomains.recordDraft.content, "mx.customer.test");
-  assert.match(app.innerHTML, /mx\.customer\.test/);
-  free.draftProviderRecord({ target: { name: "type", value: "A" } });
-  assert.match(app.innerHTML, /<input name="ttl" type="number" min="600" max="600"/);
-});
-
 test("SaaS writes completed after leaving and returning cannot erase a later page draft", async (t) => {
   const { saas, requests, fields } = setup(t, "saas");
   Object.assign(state.saas, { zoneId: "zone-a", overview, loaded: true });
@@ -188,4 +168,22 @@ test("provider account reset discards late DNS writes without changing the next 
   assert.equal(state.freeDomains.saving, false);
   assert.equal(state.freeDomains.notice, "");
   assert.equal(requests.length, 1);
+});
+
+test("saving DigitalPlat selects the new connection and synchronizes its domains", async (t) => {
+  const { free, requests, fields } = setup(t, "free");
+  const created = { ...provider, id: "digitalplat-new", provider: "digitalplat", name: "DigitalPlat", capabilities: { dns: false, importDomains: false, recordTypes: [] } };
+  Object.assign(state.freeDomains, { accounts: [provider], accountId: provider.id, loaded: true });
+  for (const [key, value] of Object.entries({ provider: "digitalplat", name: "DigitalPlat", apiKey: "dp_live_fixture" })) fields.set(key, value);
+  const pending = free.submitProviderAccount(submit);
+  requests[0].reply({ account: created }, 201);
+  await new Promise(resolve => setImmediate(resolve));
+  requests[1].reply({ accounts: [provider, created] });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.match(requests[2].path, /digitalplat-new\/domains$/);
+  requests[2].reply({ domains: [{ name: "demo.us.kg" }] });
+  await pending;
+  assert.equal(state.freeDomains.accountId, created.id);
+  assert.equal(state.freeDomains.saving, false);
+  assert.equal(state.freeDomains.domains[0].name, "demo.us.kg");
 });

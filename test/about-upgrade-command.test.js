@@ -7,6 +7,7 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 
 import { upgradeCommand } from "../src/services/about-service.js";
+const upgradeScript = readFileSync(new URL("../scripts/upgrade.sh", import.meta.url), "utf8");
 
 const targetRevision = "0123456789abcdef0123456789abcdef01234567";
 const fixtureImage = `sha256:${"a".repeat(64)}`;
@@ -137,6 +138,7 @@ esac
 `;
   executable(join(bin, "git"), gitScript);
   executable(join(bin, "docker"), dockerScript);
+  executable(join(scripts, "upgrade.sh"), upgradeScript);
   executable(join(scripts, "panel.sh"), "#!/bin/sh\nprintf 'panel %s owner=%s\\n' \"$*\" \"${PANEL_INSTALL_OWNER:-}\" >> \"$UPGRADE_LOG\"\n");
   executable(join(scripts, "build-hardened.sh"), "#!/bin/sh\nprintf '%s\\n' build >> \"$UPGRADE_LOG\"\n");
   return {

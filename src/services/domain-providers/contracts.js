@@ -3,8 +3,8 @@ import { domainToASCII } from "node:url";
 import { HttpError } from "../../lib/http-error.js";
 
 export const capabilities = (provider) => ({
-  listDomains: true, dns: provider !== "digitalplat", importDomains: provider === "digitalplat",
-  recordTypes: provider === "digitalplat" ? [] : provider === "gname" ? ["A", "CNAME", "TXT", "MX"] : ["A", "AAAA", "CNAME", "TXT", "MX"],
+  listDomains: true, dns: provider !== "digitalplat", importDomains: false,
+  recordTypes: provider === "digitalplat" ? [] : ["A", "AAAA", "CNAME", "TXT", "MX"],
   ttl: provider !== "digitalplat",
 });
 
@@ -63,6 +63,6 @@ export function validateRecord(input, domain, provider) {
   if (!Number.isSafeInteger(ttl) || ttl < 1 || ttl > 86400) throw new HttpError(400, "TTL 必须为 1–86400 的整数");
   const priorityValue = input.priority ?? 10;
   const priority = type === "MX" ? (typeof priorityValue === "number" || (typeof priorityValue === "string" && /^\d+$/.test(priorityValue)) ? Number(priorityValue) : NaN) : null;
-  if (priority !== null && (!Number.isSafeInteger(priority) || priority < (provider === "gname" ? 1 : 0) || priority > (provider === "gname" ? 50 : 65535))) throw new HttpError(400, "MX 优先级无效");
+  if (priority !== null && (!Number.isSafeInteger(priority) || priority < 0 || priority > 65535)) throw new HttpError(400, "MX 优先级无效");
   return { name, type, content, ttl, priority };
 }

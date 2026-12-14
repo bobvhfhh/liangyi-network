@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { readFileSync } from "node:fs";
+
+const upgradeScript = readFileSync(new URL("../scripts/upgrade.sh", import.meta.url), "utf8");
 
 import { createApp } from "../src/app.js";
 import { AboutService } from "../src/services/about-service.js";
@@ -26,30 +29,31 @@ test("about service exposes a fixed upgrade command and checks the pinned reposi
     version: "0.1.1-hardened.14",
     repository: "https://github.com/bobvhfhh/liangyi-network",
   });
-  assert.match(version.upgradeCommand, /set -eu/);
-  assert.match(version.upgradeCommand, /bash scripts\/panel\.sh stop/);
-  assert.match(version.upgradeCommand, /mkdir -p -m 700/);
-  assert.match(version.upgradeCommand, /git fetch --quiet/);
-  assert.match(version.upgradeCommand, /merge-base --is-ancestor HEAD/);
-  assert.match(version.upgradeCommand, /compose\.override\.yaml/);
-  assert.match(version.upgradeCommand, /compose\.override\.yml/);
-  assert.match(version.upgradeCommand, /PANEL_SECRET_KEY/);
-  assert.match(version.upgradeCommand, /docker compose/);
-  assert.match(version.upgradeCommand, /test -s .*panel\.sqlite/);
-  assert.match(version.upgradeCommand, /PANEL_SECRET_KEY_FILE:-\$\{SECRET_KEY_PATH:-\$data_dir\/secret\.key\}/);
-  assert.match(version.upgradeCommand, /git merge --ff-only/);
-  assert.match(version.upgradeCommand, /bash scripts\/panel\.sh apply/);
-  assert.match(version.upgradeCommand, /sh scripts\/build-hardened\.sh/);
-  const steps = version.upgradeCommand.split("\n");
+  assert.match(upgradeScript, /set -eu/);
+  assert.match(upgradeScript, /bash scripts\/panel\.sh stop/);
+  assert.match(upgradeScript, /mkdir -p -m 700/);
+  assert.match(upgradeScript, /git fetch --quiet/);
+  assert.match(upgradeScript, /merge-base --is-ancestor HEAD/);
+  assert.match(upgradeScript, /compose\.override\.yaml/);
+  assert.match(upgradeScript, /compose\.override\.yml/);
+  assert.match(upgradeScript, /PANEL_SECRET_KEY/);
+  assert.match(upgradeScript, /docker compose/);
+  assert.match(upgradeScript, /test -s .*panel\.sqlite/);
+  assert.match(upgradeScript, /PANEL_SECRET_KEY_FILE:-\$\{SECRET_KEY_PATH:-\$data_dir\/secret\.key\}/);
+  assert.match(upgradeScript, /git merge --ff-only/);
+  assert.match(upgradeScript, /bash scripts\/panel\.sh apply/);
+  assert.match(upgradeScript, /sh scripts\/build-hardened\.sh/);
+  assert.equal(version.upgradeCommand, "bash scripts/upgrade.sh");
+  const steps = upgradeScript.split("\n");
   assert.ok(steps.indexOf("git fetch --quiet \"$repo_remote\" main || fail '无法获取两仪 main，请检查网络和仓库权限。'") < steps.indexOf("bash scripts/panel.sh stop"));
   const composeConfigCheck = steps.findIndex((step) => step.startsWith("docker compose ") && step.includes(" run --rm --no-deps --entrypoint /bin/sh panel -c"));
   const composeBackup = steps.findIndex((step) => step.startsWith("docker compose ") && step.includes(" run --rm --no-deps --user 0 "));
   assert.notEqual(composeConfigCheck, -1);
   assert.ok(composeConfigCheck < steps.indexOf("bash scripts/panel.sh stop"));
   assert.ok(steps.indexOf("bash scripts/panel.sh stop") < composeBackup);
-  const secretBackupCheck = version.upgradeCommand.indexOf("test -s /backup/key/secret.key");
+  const secretBackupCheck = upgradeScript.indexOf("test -s /backup/key/secret.key");
   assert.notEqual(secretBackupCheck, -1);
-  assert.ok(secretBackupCheck < version.upgradeCommand.indexOf("git merge --ff-only \"$target_revision\""));
+  assert.ok(secretBackupCheck < upgradeScript.indexOf("git merge --ff-only \"$target_revision\""));
   assert.ok(steps.indexOf("git merge --ff-only \"$target_revision\"") < steps.indexOf("sh scripts/build-hardened.sh"));
 
   const result = await service.checkForUpdate();

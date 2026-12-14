@@ -45,7 +45,7 @@ test("the shipped favicon resolves to a local passive SVG with the expected MIME
   assert.ok(tags.length > 0 && tags.every((tag) => ["svg", "circle", "path"].includes(tag)));
 });
 
-test("setup, login and shell load the same shipped brand asset and the new issue tracker", async () => {
+test("setup, login and shell load the same shipped brand asset and keep About last", async () => {
   const previousDocument = global.document;
   const app = { className: "", innerHTML: "" };
   global.document = {
@@ -71,7 +71,9 @@ test("setup, login and shell load the same shipped brand asset and the new issue
     assert.match(app.innerHTML, /src="assets\/liangyi-icon\.svg" alt="两仪太极图标"/);
     assert.match(app.innerHTML, /id="content-probe"/);
     const metadata = JSON.parse(await readFile(new URL("../package.json", import.meta.url), "utf8"));
-    assert.match(app.innerHTML, new RegExp(`href="${metadata.bugs.url.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}/new"`));
+    assert.doesNotMatch(app.innerHTML, /需求开发|issues\/new/);
+    const sections = [...app.innerHTML.matchAll(/data-main-section="([^"]+)"/g)].map((match) => match[1]);
+    assert.equal(sections.at(-1), "about");
     assert.equal(metadata.name, "liangyi-network");
     assert.doesNotMatch(app.innerHTML, /蜘蛛|spider|baize-network-hardened/i);
   } finally {

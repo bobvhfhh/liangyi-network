@@ -387,7 +387,7 @@ export class SqliteStore {
   }
 
   listDomainProviderAccounts() {
-    return this.database.prepare("SELECT id, provider, name FROM domain_provider_accounts ORDER BY rowid").all();
+    return this.database.prepare("SELECT id, provider, name, (api_key != '') AS hasApiKey FROM domain_provider_accounts ORDER BY rowid").all();
   }
 
   getDomainProviderAccount(id) {
@@ -399,11 +399,11 @@ export class SqliteStore {
     const id = `dp_${randomUUID()}`;
     this.database.prepare("INSERT INTO domain_provider_accounts (id,provider,name,api_key,api_secret,created_at) VALUES (?,?,?,?,?,?)")
       .run(id, provider, name, apiKey ? this.secretBox.encrypt(apiKey) : "", apiSecret ? this.secretBox.encrypt(apiSecret) : "", nowIso());
-    return { id, provider, name };
+    return { id, provider, name, hasApiKey: Boolean(apiKey) };
   }
 
   deleteDomainProviderAccount(id) {
-    this.database.prepare("DELETE FROM domain_provider_accounts WHERE id = ?").run(id);
+    return this.database.prepare("DELETE FROM domain_provider_accounts WHERE id = ?").run(id).changes > 0;
   }
 
   listImportedProviderDomains(accountId) {
