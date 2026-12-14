@@ -1,6 +1,6 @@
 {
   "name": "liangyi-network",
-  "version": "0.1.1-hardened.16",
+  "version": "1.1.0",
   "description": "两仪：基于 baize-projects/network 的 Cloudflare 管理面板加固复刻版，支持 API Token、登录限流和受限 HTTPS 部署。",
   "homepage": "https://github.com/bobvhfhh/liangyi-network#readme",
   "repository": {
