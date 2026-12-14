@@ -36,7 +36,7 @@ cleanup() {
 trap 'cleanup "$?"' EXIT
 wait_marker() {
   for attempt in {1..30}; do
-    if [[ -f "$installation/worker-started" ]] && [[ $(cat "$installation/worker-started") == "$1" ]]; then return 0; fi
+    if [[ -f "$installation/worker-started" ]] && [[ $(sudo cat "$installation/worker-started") == "$1" ]]; then return 0; fi
     sleep 1
   done
   return 1
