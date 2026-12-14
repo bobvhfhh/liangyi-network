@@ -55,7 +55,7 @@ Wants=network-online.target
 [Service]
 Type=simple
 User=$worker_uid
-WorkingDirectory="$escaped"
+WorkingDirectory=$escaped
 ExecStart=/usr/bin/env bash "$escaped/scripts/web-update-agent.sh"
 Restart=always
 RestartSec=5
@@ -66,5 +66,6 @@ WantedBy=multi-user.target
 UNIT
 install -m 0644 "$temporary" "/etc/systemd/system/$unit" || setup_failed
 systemctl daemon-reload || setup_failed
+systemd-analyze verify "/etc/systemd/system/$unit" || setup_failed
 systemctl enable --now "$unit" || setup_failed
 printf '网页更新进程已启用：%s\n' "$unit"

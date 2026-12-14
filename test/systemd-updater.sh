@@ -21,11 +21,15 @@ WORKER
 digest=$(printf '%s' "$installation" | sha256sum)
 unit="liangyi-updater-${digest:0:16}.service"
 cleanup() {
+  if [[ ${1:-0} != 0 ]]; then
+    sudo systemctl status --no-pager "$unit" || :
+    sudo journalctl --no-pager -u "$unit" -n 50 || :
+  fi
   sudo systemctl disable --now "$unit" >/dev/null 2>&1 || :
   if sudo test -f "/etc/systemd/system/$unit"; then sudo mv "/etc/systemd/system/$unit" "$evidence/retired-$unit"; fi
   sudo systemctl daemon-reload
 }
-trap cleanup EXIT
+trap 'cleanup "$?"' EXIT
 wait_marker() {
   for attempt in {1..30}; do
     if [[ -f "$installation/worker-started" ]] && [[ $(cat "$installation/worker-started") == "$1" ]]; then return 0; fi
