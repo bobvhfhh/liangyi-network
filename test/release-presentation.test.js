@@ -13,7 +13,7 @@ test("release labels use 1.1 and 1.2 while published metadata stays compatible w
   assert.equal(formatReleaseVersion("1.2.1"), "1.2.1");
   assert.equal(formatReleaseVersion("0.1.1-hardened.16"), "0.1.1-hardened.16");
   const release = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
-  assert.equal(release.version, "1.1.0");
+  assert.equal(release.version, "1.2.0");
   assert.equal(compareVersions("0.1.1-hardened.16", release.version), -1);
   const old = new AboutService({ currentVersion: "0.1.1-hardened.16", fetchImpl: async () => Response.json(release) });
   assert.equal((await old.checkForUpdate()).updateAvailable, true);

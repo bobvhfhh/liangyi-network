@@ -6,7 +6,7 @@
 
 本项目复刻自 [baize-projects/network](https://github.com/baize-projects/network) 的 `main` 分支，基于提交 [`9ec46c492c9a6053019ad5529fa63b96d628b97d`](https://github.com/baize-projects/network/commit/9ec46c492c9a6053019ad5529fa63b96d628b97d) 继续开发，保留上游源码历史与 `heichi233` 的 MIT 署名。
 
-**两仪**使用阴阳相生的太极图作为标识。仓库名 `liangyi-network` 中，`liangyi` 是“两仪”的拼音，`network` 表示网络管理。当前版本为 **1.1**，后续按 1.2、1.3 递增；源码维护于 [bobvhfhh/liangyi-network](https://github.com/bobvhfhh/liangyi-network)。图标的来源与授权见[图片说明](./docs/ASSETS.md)。
+**两仪**使用阴阳相生的太极图作为标识。仓库名 `liangyi-network` 中，`liangyi` 是“两仪”的拼音，`network` 表示网络管理。当前版本为 **1.2**，后续按 1.3、1.4 递增；源码维护于 [bobvhfhh/liangyi-network](https://github.com/bobvhfhh/liangyi-network)。图标的来源与授权见[图片说明](./docs/ASSETS.md)。
 登录面板后，可在“关于与更新”检查发布版本与源码更新，点击更新并查看备份、构建和重启进度。
 
 ## 一条命令安装

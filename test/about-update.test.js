@@ -364,6 +364,7 @@ test("about action loads metadata and checks for updates", async (t) => {
   const replies = [
     { about: { version: "0.1.1-hardened.14", upgradeCommand: "git pull" } },
     { update: { currentVersion: "0.1.1-hardened.14", latestVersion: "0.1.1-hardened.15", updateAvailable: true } },
+    { updater: { available: true, job: null } },
   ];
   const oldFetch = globalThis.fetch;
   globalThis.fetch = async () => Response.json(replies.shift());
@@ -386,7 +387,9 @@ test("about update checking has its own loading state and button label", async (
   t.after(() => { globalThis.fetch = oldFetch; });
   Object.assign(state, { mainSection: "about", view: "domains", connected: true, about: { loading: false, checking: false, current: null, update: null, error: "", notice: "" } });
   let resolveFetch;
-  globalThis.fetch = async () => new Promise((resolve) => { resolveFetch = resolve; });
+  globalThis.fetch = async url => url === "/api/about/upgrade"
+    ? Response.json({ updater: { available: true, job: null } })
+    : new Promise((resolve) => { resolveFetch = resolve; });
   const actions = createAboutActions({ renderApp() {} });
   const pending = actions.checkForUpdate();
 

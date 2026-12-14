@@ -11,6 +11,10 @@ cp "$source_dir/scripts/enable-web-updates.sh" "$installation/scripts/"
 printf '// fixture\n' > "$installation/src/services/update-job-store.js"
 printf config > "$installation/.env.install"
 printf image > "$installation/.env.image"
+cat > "$installation/scripts/web-update-ready.sh" <<'READY'
+#!/usr/bin/env bash
+test ! -f suppress-heartbeat && test -s worker-started
+READY
 cat > "$installation/scripts/web-update-agent.sh" <<'WORKER'
 #!/usr/bin/env bash
 set -eu
@@ -45,17 +49,29 @@ sudo systemd-analyze verify "/etc/systemd/system/$unit"
 printf '%s\n' 'ok: non-root auto setup registers a real systemd unit and starts it as the installation user'
 
 sudo systemctl stop "$unit"
+mv "$installation/worker-started" "$evidence/first-start-marker"
 sudo bash "$installation/scripts/enable-web-updates.sh"
 [[ $(systemctl show --property User --value "$unit") == "$(id -u)" ]]
 wait_marker "$(id -u)"
 printf '%s\n' 'ok: manual sudo setup preserves the owner of a normal installation'
 sudo systemctl stop "$unit"
+mv "$installation/worker-started" "$evidence/manual-start-marker"
 sudo chown root:root "$installation/.env.install" "$installation/.env.image"
 sudo chmod 600 "$installation/.env.install" "$installation/.env.image"
 sudo bash "$installation/scripts/enable-web-updates.sh" --auto
 wait_marker 0
 [[ $(systemctl show --property User --value "$unit") == 0 ]]
 printf '%s\n' 'ok: sudo installation uses the actual root installer and reads root-owned configuration'
+touch "$installation/suppress-heartbeat"
+if sudo bash "$installation/scripts/enable-web-updates.sh" > "$evidence/not-ready.log" 2>&1; then exit 1; fi
+grep -q '尚未就绪' "$evidence/not-ready.log"
+grep -q "sudo systemctl restart $unit" "$evidence/not-ready.log"
+if grep -q '服务已就绪' "$evidence/not-ready.log"; then exit 1; fi
+timeout 5 sudo bash "$installation/scripts/enable-web-updates.sh" --auto > "$evidence/active-auto.log" 2>&1
+if grep -q '服务已就绪' "$evidence/active-auto.log"; then exit 1; fi
+printf '%s\n' 'ok: active automatic setup returns without waiting for its own heartbeat or claiming readiness'
+mv "$installation/suppress-heartbeat" "$evidence/suppressed-heartbeat-fixture"
+printf '%s\n' 'ok: a running unit without a worker heartbeat is not reported as ready'
 sudo systemctl stop "$unit"
 
 # Both flags must be accepted, and an unreadable config must not register a unit.

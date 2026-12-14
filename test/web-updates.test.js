@@ -10,6 +10,7 @@ import { createAboutController } from "../src/controllers/about-controller.js";
 import { createApiRouter } from "../src/routes/api-routes.js";
 import { createAboutActions } from "../public/js/actions/about-actions.js";
 import { state } from "../public/js/state.js";
+import { renderAboutView } from "../public/js/views/about-view.js";
 
 function fixture() {
   let clock = Date.now();
@@ -183,4 +184,70 @@ test("starting an update reports an upstream outage as a safe 502 and does not q
   const service = new AboutService({ updateJobs: store, fetchImpl: async () => { throw new Error("private network detail"); } });
   await assert.rejects(service.startUpdate(), error => error.statusCode === 502 && error.message === "暂时无法检查更新");
   assert.equal(store.getStatus().job, null);
+});
+
+test("checking for updates refreshes worker readiness instead of keeping the page-load value", async t => {
+  const { actions } = aboutFixture(t);
+  state.about.updater = { available: false, job: null };
+  const paths = [];
+  globalThis.fetch = async url => {
+    paths.push(url);
+    return Response.json(url === "/api/about/update-check"
+      ? { update: { latestVersion: "1.2.0", updateAvailable: true } }
+      : { updater: { available: true, job: null } });
+  };
+  await actions.checkForUpdate();
+  assert.equal(state.about.updater.available, true);
+  assert.deepEqual(paths, ["/api/about/update-check", "/api/about/upgrade"]);
+});
+
+test("a detected update with an offline worker explains the required activation", async t => {
+  const { actions } = aboutFixture(t);
+  globalThis.fetch = async url => Response.json(url === "/api/about/update-check"
+    ? { update: { latestVersion: "1.2.0", updateAvailable: true } }
+    : { updater: { available: false, job: null } });
+  await actions.checkForUpdate();
+  assert.match(state.about.notice, /先启用.*更新服务/);
+  assert.doesNotMatch(state.about.notice, /可以点击/);
+  const previousDocument = globalThis.document, app = {};
+  t.after(() => { globalThis.document = previousDocument; });
+  globalThis.document = { querySelector: () => app };
+  renderAboutView();
+  assert.match(app.innerHTML, /sudo bash scripts\/enable-web-updates\.sh/);
+  assert.match(app.innerHTML, /需要启用更新服务/);
+  state.about.updater.available = true;
+  state.about.update = { latestVersion: "1.1.0", updateAvailable: false, versionRelation: "equal" };
+  renderAboutView();
+  assert.match(app.innerHTML, /id="about-start-update"[^>]*disabled[^>]*>[\s\S]*?已是最新版本/);
+});
+
+test("an idle status request cannot erase a newly submitted update job", async t => {
+  const { actions } = aboutFixture(t);
+  let resolveStatus;
+  globalThis.fetch = async (_url, options) => options.method === "POST"
+    ? Response.json({ job: { id: "new-job", status: "queued", stage: "queued" } }, { status: 202 })
+    : new Promise(resolve => { resolveStatus = resolve; });
+  const idle = actions.refreshUpdateStatus();
+  await actions.startPanelUpdate();
+  resolveStatus(Response.json({ updater: { available: true, job: null } }));
+  await idle;
+  assert.equal(state.about.updater.job.id, "new-job");
+  assert.equal(state.about.updater.job.status, "queued");
+});
+
+test("an unavailable status endpoint reports unknown readiness without activation advice", async t => {
+  const { actions } = aboutFixture(t);
+  globalThis.fetch = async url => {
+    if (url === "/api/about/upgrade") throw new Error("temporary connection failure");
+    return Response.json({ update: { latestVersion: "1.2.0", updateAvailable: true } });
+  };
+  await actions.checkForUpdate();
+  assert.match(state.about.notice, /无法读取.*状态/);
+  assert.doesNotMatch(state.about.notice, /先启用/);
+  const previousDocument = globalThis.document, app = {};
+  t.after(() => { globalThis.document = previousDocument; });
+  globalThis.document = { querySelector: () => app };
+  renderAboutView();
+  assert.match(app.innerHTML, /更新服务状态未知/);
+  assert.doesNotMatch(app.innerHTML, /sudo bash scripts\/enable-web-updates\.sh/);
 });

@@ -427,4 +427,29 @@ assert_running_pin
 assert_management local
 printf '%s\n' 'ok: failed web build automatically restores the original commit, database, key and image'
 
+# Verify the real persistent systemd worker, rather than only its unit fixture
+# and the one-shot worker invocation used by the update scenarios above.
+updater_digest=$(printf '%s' "$PWD" | sha256sum)
+updater_unit="liangyi-updater-${updater_digest:0:16}.service"
+retire_updater() {
+  sudo systemctl disable --now "$updater_unit" >/dev/null 2>&1 || :
+  if sudo test -f "/etc/systemd/system/$updater_unit"; then sudo mv "/etc/systemd/system/$updater_unit" "$evidence/retired-$updater_unit"; fi
+  sudo systemctl daemon-reload
+}
+if ! sudo env -u PANEL_SKIP_WEB_UPDATER_SETUP bash scripts/enable-web-updates.sh > "$evidence/enable-real-worker.log" 2>&1; then
+  cat "$evidence/enable-real-worker.log" >&2
+  sudo journalctl --no-pager -u "$updater_unit" -n 40 >&2 || :
+  retire_updater
+  exit 1
+fi
+systemctl is-active --quiet "$updater_unit"
+bash scripts/web-update-ready.sh
+heartbeat_before=$(docker compose "${compose_args[@]}" exec -T panel node --input-type=module -e 'import {UpdateJobStore} from "./src/services/update-job-store.js"; console.log(new UpdateJobStore({directory:"/data/.web-updates"}).read("heartbeat").updatedAt);')
+sleep 6
+bash scripts/web-update-ready.sh
+heartbeat_after=$(docker compose "${compose_args[@]}" exec -T panel node --input-type=module -e 'import {UpdateJobStore} from "./src/services/update-job-store.js"; console.log(new UpdateJobStore({directory:"/data/.web-updates"}).read("heartbeat").updatedAt);')
+[[ $heartbeat_before =~ ^[0-9]+$ && $heartbeat_after =~ ^[0-9]+$ && $heartbeat_after -gt $heartbeat_before ]]
+retire_updater
+printf '%s\n' 'ok: installed systemd worker stays active and reports a fresh heartbeat through the real Docker panel'
+
 printf '%s\n' 'All real Docker upgrade checks passed.'
