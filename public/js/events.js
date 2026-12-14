@@ -39,6 +39,8 @@ export function bindEvents(actions) {
     .forEach((button) => button.addEventListener("click", actions.closeCloudflareAccountDialog));
   document.querySelector("#logout-session")?.addEventListener("click", actions.logoutSession);
   document.querySelector("#about-check-update")?.addEventListener("click", actions.checkForUpdate);
+  document.querySelector("#about-start-update")?.addEventListener("click", actions.startPanelUpdate);
+  document.querySelector("#about-refresh-status")?.addEventListener("click", actions.refreshUpdateStatus);
   document.querySelector("#about-copy-command")?.addEventListener("click", (event) =>
     actions.copyUpgradeCommand(event, document.querySelector("#about-upgrade-command")?.textContent || "")
   );

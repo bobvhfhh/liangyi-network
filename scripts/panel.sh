@@ -39,6 +39,7 @@ case "$command" in
     start_args=(-d --wait --wait-timeout 180)
     if [[ ${PANEL_INSTALL_LEGACY_ADOPTED:-false} == true ]]; then start_args+=(--force-recreate); fi
     compose up "${start_args[@]}"
+    if [[ -f scripts/enable-web-updates.sh ]]; then bash scripts/enable-web-updates.sh --auto; fi
     ;;
   stop) compose stop ;;
   restart)

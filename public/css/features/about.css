@@ -13,4 +13,6 @@
 .about-version-grid strong { overflow-wrap: anywhere; }
 .about-command { margin: 18px 0 14px; padding: 16px; border-radius: 8px; background: var(--soft); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; font: 13px/1.7 Consolas, monospace; }
 .about-panel a { color: var(--blue); }
+.about-update-progress { margin-top: 18px; }
+#about-refresh-status { margin-right: 12px; }
 @media (max-width: 640px) { .about-hero-panel, .about-panel { padding: 20px 18px; } .about-version-grid { grid-template-columns: 1fr; } .about-toolbar .primary-button, .about-toolbar .ghost-button { width: 100%; } }

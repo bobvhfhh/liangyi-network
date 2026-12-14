@@ -21,6 +21,7 @@ base_env = dict(os.environ, GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL='/dev/nul
 for key in list(base_env):
     if key.startswith(('PANEL_', 'COMPOSE_', 'FIXTURE_', 'INSTALL_FIXTURE_')):
         del base_env[key]
+base_env['PANEL_SKIP_WEB_UPDATER_SETUP'] = '1'
 
 with tempfile.TemporaryDirectory(prefix='panel-installer-fixture-') as temporary:
     root = Path(temporary)

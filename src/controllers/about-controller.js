@@ -10,5 +10,7 @@ export function createAboutController({ aboutService }) {
         throw new HttpError(502, "暂时无法检查更新");
       }
     },
+    status: async () => ({ statusCode: 200, body: { updater: aboutService.getUpdateStatus() } }),
+    upgrade: async () => ({ statusCode: 202, body: { job: await aboutService.startUpdate() } }),
   };
 }

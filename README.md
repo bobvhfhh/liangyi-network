@@ -6,8 +6,8 @@
 
 本项目复刻自 [baize-projects/network](https://github.com/baize-projects/network) 的 `main` 分支，基于提交 [`9ec46c492c9a6053019ad5529fa63b96d628b97d`](https://github.com/baize-projects/network/commit/9ec46c492c9a6053019ad5529fa63b96d628b97d) 继续开发，保留上游源码历史与 `heichi233` 的 MIT 署名。
 
-**两仪**使用阴阳相生的太极图作为标识。仓库名 `liangyi-network` 中，`liangyi` 是“两仪”的拼音，`network` 表示网络管理。当前版本为 **`0.1.1-hardened.15`**，源码维护于 [bobvhfhh/liangyi-network](https://github.com/bobvhfhh/liangyi-network)。图标的来源与授权见[图片说明](./docs/ASSETS.md)。
-登录面板后，可在全局功能的“关于与更新”中查看当前版本、检查 GitHub 最新版本并复制原目录升级命令。
+**两仪**使用阴阳相生的太极图作为标识。仓库名 `liangyi-network` 中，`liangyi` 是“两仪”的拼音，`network` 表示网络管理。当前版本为 **`0.1.1-hardened.16`**，源码维护于 [bobvhfhh/liangyi-network](https://github.com/bobvhfhh/liangyi-network)。图标的来源与授权见[图片说明](./docs/ASSETS.md)。
+登录面板后，可在“关于与更新”检查发布版本与源码更新，点击更新并查看备份、构建和重启进度。
 
 ## 一条命令安装
 
@@ -26,7 +26,7 @@ git clone --depth 1 --branch main https://github.com/bobvhfhh/liangyi-network.gi
 
 打开显示的地址，输入初始化口令，创建管理员、绑定身份验证器的 **TOTP**，再填写 Cloudflare **API Token** 即可使用。[DNS 最小权限设置见下方](#cloudflare-最小权限)。
 
-安装中断后，保留原目录，在该目录内运行 `bash scripts/install.sh` 继续；仍在 clone 时的父目录则运行 `bash liangyi-network/scripts/install.sh`。已有安装的更新与从旧名 `baize-network-hardened` 升级，按[升级说明](./DEPLOYMENT.md#升级与回退)在原安装目录操作。若当前安装版本还没有 `scripts/upgrade.sh`，首次升级请使用该文档中的手动 Compose 步骤；升级完成后即可从页面复制后续命令。
+安装中断后，保留原目录，在该目录内运行 `bash scripts/install.sh` 继续；仍在 clone 时的父目录则运行 `bash liangyi-network/scripts/install.sh`。已有安装的更新与从旧名 `baize-network-hardened` 升级，按[升级说明](./DEPLOYMENT.md#升级与回退)在原安装目录操作。若当前安装版本还没有 `scripts/upgrade.sh`，首次升级请使用该文档中的手动 Compose 步骤；启用后台更新进程后即可在页面点击更新。
 
 ## 功能
 
@@ -156,9 +156,11 @@ DigitalPlat 使用固定官方地址 `https://domain-api.digitalplat.org/api/v1/
 
 ### 现有安装更新
 
-安装向导部署后，在原安装目录运行 `bash scripts/upgrade.sh`，也可在“关于与更新”页面复制这一行命令。命令会检查当前目录、`main` 分支、工作区状态和指向两仪仓库的 Git 远端；确认可以快进后，停止面板并备份数据库、正在使用的密钥及安装配置，再构建和启动新版本。远端名可以是 `origin` 或 `publication`。
+安装向导部署后，在“关于与更新”点击“检查更新”，发现更新后点击“立即更新”。系统先备份数据库与密钥，再构建、重启并显示结果；重启期间页面会自动重新连接。检测同时核对发布版本和镜像源码提交，版本号相同但 `main` 有新代码也会提示更新。
 
-该命令适用于安装向导部署。手动 Compose 部署请按 [DEPLOYMENT.md 的升级步骤](./DEPLOYMENT.md#升级与回退)执行，并保留原部署的 Compose 项目名、配置文件和环境参数。
+网页更新使用服务器上的 systemd 进程。安装向导或 `panel.sh start` 会在具备权限时自动启用；若页面提示尚未启用，在服务器原安装目录执行一次 `sudo bash scripts/enable-web-updates.sh`。旧版 `.15` 仍可用 `bash scripts/upgrade.sh` 完成首次升级，之后使用页面按钮。更早没有该脚本的安装按[首次升级步骤](./DEPLOYMENT.md#升级与回退)操作。
+
+手动 Compose 部署请按 [DEPLOYMENT.md 的升级步骤](./DEPLOYMENT.md#升级与回退)执行，并保留原部署的 Compose 项目名、配置文件和环境参数。
 
 ### 日常管理
 

@@ -70,6 +70,7 @@ if [ -e .env.image ] || [ -L .env.image ]; then
 fi
 
 docker build --network=none --iidfile "$tmp_dir/image.id" \
+  --build-arg "PANEL_BUILD_REVISION=$revision" \
   --label "org.opencontainers.image.revision=$revision" \
   --tag cloudflare-panel-hardened:local - < "$tmp_dir/context.tar"
 image_id=$(cat "$tmp_dir/image.id")

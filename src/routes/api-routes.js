@@ -600,6 +600,8 @@ export function createApiRouter({
   const routes = new Map([
     ["GET /api/about", aboutController?.get],
     ["GET /api/about/update-check", aboutController?.check],
+    ["GET /api/about/upgrade", aboutController?.status],
+    ["POST /api/about/upgrade", aboutController?.upgrade],
     ["GET /api/setup/status", credentialsController.setupStatus],
     ["POST /api/setup/secret", credentialsController.setupSecret],
     ["POST /api/setup/admin", credentialsController.createSetupAdmin],
@@ -800,6 +802,9 @@ export function createApiRouter({
         const executeHandler = () => handler({ ...context, credentials, params: match.params });
 
         try {
+          if (normalizedPathname === "/api/about/upgrade" && !sessionCredentials?.authenticated) {
+            return { statusCode: 401, body: { error: "请先登录面板。" } };
+          }
           if (setupRequired && !isSessionRoute && !isSetupRoute) {
             return {
               statusCode: 412,

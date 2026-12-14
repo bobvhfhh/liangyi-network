@@ -47,6 +47,10 @@ export const state = {
   about: {
     loading: false,
     checking: false,
+    starting: false,
+    polling: false,
+    reconnecting: false,
+    updater: null,
     current: null,
     update: null,
     error: "",

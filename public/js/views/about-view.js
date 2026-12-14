@@ -8,13 +8,17 @@ export function renderAboutView() {
   const current = about.current || {};
   const update = about.update || {};
   const updateMessage = update.updateAvailable
-    ? `发现新版本 ${escapeHtml(update.latestVersion || "")}`
+    ? update.updateReason === "source" ? "发现代码更新（版本号相同）" : `发现新版本 ${escapeHtml(update.latestVersion || "")}`
     : update.latestVersion
       ? update.versionRelation === "ahead"
         ? `当前版本高于上游版本（${escapeHtml(update.latestVersion)}）`
         : `当前已是最新版本（${escapeHtml(update.latestVersion)}）`
       : "尚未检查最新版本";
   const currentVersion = current.version || (about.loading ? "读取中…" : about.error ? "读取失败" : "—");
+  const updater = about.updater || current.updater || {};
+  const job = updater.job;
+  const running = ["queued", "running"].includes(job?.status);
+  const stages = { queued: "更新任务已提交，等待服务器执行…", checking: "正在检查更新条件…", backing_up: "正在备份数据库和密钥…", building: "正在构建新版本…", restarting: "正在启动新版本并检查服务…", rolling_back: "更新未完成，正在恢复原版本和数据…", succeeded: "更新完成，服务已恢复。", rolled_back: "更新未完成，已恢复原版本、数据库和密钥。", failed: "更新中断，请查看服务器更新日志后重试。" };
 
   renderShell(`
     <section class="content about-content">
@@ -22,7 +26,7 @@ export function renderAboutView() {
         <div>
           <span class="feature-badge">ABOUT</span>
           <h2>关于与更新</h2>
-          <p>查看当前两仪版本，检查 GitHub 上的最新版本，并复制升级命令。</p>
+          <p>查看当前版本，检查更新，并在这里完成升级。</p>
         </div>
         <span class="feature-hero-icon">${icon("settings")}</span>
       </section>
@@ -48,15 +52,18 @@ export function renderAboutView() {
       <section class="panel about-panel">
         <div class="about-toolbar">
           <div>
-            <h3>升级命令</h3>
-            <p>在服务器原安装目录执行。脚本会检查配置、备份数据与密钥，再更新并重启。适用于安装向导部署；自定义 Compose 请按 <a href="https://github.com/bobvhfhh/liangyi-network/blob/main/DEPLOYMENT.md#升级与回退" target="_blank" rel="noreferrer">DEPLOYMENT.md</a> 操作。</p>
+            <h3>在线更新</h3>
+            <p>更新前自动备份数据库和密钥。服务重启时页面会短暂断开，完成后自动重新加载。</p>
           </div>
-          <button class="ghost-button" id="about-copy-command" data-copy-about-command type="button" ${current.upgradeCommand ? "" : "disabled"}>
-            ${icon("copy")} 复制命令
+          <button class="primary-button" id="about-start-update" type="button" ${about.starting || running || !updater.available || !update.updateAvailable ? "disabled" : ""}>
+            ${icon("refresh")} ${about.starting || running ? "更新中…" : "立即更新"}
           </button>
         </div>
         ${!current.version && !about.loading && about.error ? '<button class="ghost-button" id="about-retry-load" data-about-retry type="button">重试读取版本</button>' : ""}
-        <pre class="about-command" id="about-upgrade-command">${escapeHtml(current.upgradeCommand || "")}</pre>
+        ${job ? `<div class="notice about-update-progress" role="status">${escapeHtml(about.reconnecting && running ? "服务正在重启，正在重新连接…" : stages[job.stage] || "正在读取更新状态…")}</div>` : ""}
+        ${!updater.available && !running && !about.loading ? `<p>服务器更新进程尚未启用或暂时离线。首次从旧版本升级或使用自定义部署时，请按 <a href="https://github.com/bobvhfhh/liangyi-network/blob/main/DEPLOYMENT.md#网页更新" target="_blank" rel="noreferrer">部署说明</a> 完成配置。</p>` : ""}
+        ${!running && !update.latestVersion && updater.available ? "<p>先点击“检查更新”，发现新版本后即可开始。</p>" : ""}
+        <button class="ghost-button" id="about-refresh-status" type="button" ${about.polling ? "disabled" : ""}>刷新更新状态</button>
         <a href="${escapeHtml(current.repository || "https://github.com/bobvhfhh/liangyi-network")}" target="_blank" rel="noreferrer">查看项目仓库</a>
       </section>
     </section>
