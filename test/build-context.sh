@@ -53,6 +53,7 @@ tar -tf "$BUILD_CAPTURE" | grep -Fx public/assets/liangyi-icon.svg > /dev/null
 tar -xOf "$BUILD_CAPTURE" public/assets/liangyi-icon.svg > "$tmp_dir/built-icon.svg"
 cmp public/assets/liangyi-icon.svg "$tmp_dir/built-icon.svg"
 grep -Fx "org.opencontainers.image.revision=$first" "$BUILD_CAPTURE.args" > /dev/null
+grep -Fx "PANEL_BUILD_REVISION=$first" "$BUILD_CAPTURE.args" > /dev/null
 grep -Fx -- '--network=none' "$BUILD_CAPTURE.args" > /dev/null
 grep -Fx -- "PANEL_IMAGE=$digest" .env.image > /dev/null
 

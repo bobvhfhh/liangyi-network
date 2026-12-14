@@ -33,7 +33,7 @@ function requestHeaders(headers = {}, method = "GET", url = "") {
     String(url).startsWith("/api/") &&
     !String(url).startsWith("/api/session/") &&
     !String(url).startsWith("/api/setup/") &&
-    !["/api/about", "/api/about/update-check"].includes(String(url).split("?", 1)[0])
+    !["/api/about", "/api/about/update-check", "/api/about/upgrade"].includes(String(url).split("?", 1)[0])
   ) {
     nextHeaders["X-Cloudflare-Account-Id"] = cloudflareAccountId;
   }
@@ -106,6 +106,14 @@ export async function fetchAbout() {
   const payload = await readJson(response, "Failed to read version information");
 
   return payload.about;
+}
+
+export async function fetchUpdateStatus() {
+  return (await readJson(await apiFetch("/api/about/upgrade"), "读取更新进度失败")).updater;
+}
+
+export async function startPanelUpdate() {
+  return (await readJson(await apiFetch("/api/about/upgrade", { method: "POST" }), "启动更新失败")).job;
 }
 
 export async function checkForUpdate() {

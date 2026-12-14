@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+export PANEL_SKIP_WEB_UPDATER_SETUP=1
 
 # This suite runs on an ephemeral Linux CI host with a real rootful Docker
 # engine. Keep its volumes and backup fixtures until the runner is discarded.
@@ -360,5 +361,70 @@ source "$evidence/backup.sh" > "$evidence/custom-backup.log" 2>&1
 [[ ! -L "$backup_dir/key/secret.key" ]]
 docker compose "${compose_args[@]}" run --rm --no-deps --user 0 --cap-add DAC_OVERRIDE --entrypoint /bin/sh -v "$PWD/$backup_dir:/backup:ro" panel -c 'cmp "$PANEL_SECRET_KEY_FILE" /backup/key/secret.key'
 printf '%s\n' 'ok: non-root host reads backup from read-only container with custom DB and symlink key'
+
+# Exercise the same queue/worker path used by the authenticated web endpoint.
+# The API authorization and CSRF gates are tested separately in Node.
+mv compose.override.yaml "$evidence/public.override.yaml"
+sed -i 's/^PANEL_INSTALL_MODE=.*/PANEL_INSTALL_MODE=local/; s/^PANEL_DOMAIN=.*/PANEL_DOMAIN=/; s/^PANEL_ALLOWED_CIDRS=.*/PANEL_ALLOWED_CIDRS=/' .env.install
+compose_args=(--project-directory "$PWD" -p cloudflare-panel-hardened --env-file "$PWD/.env.image" --env-file "$PWD/.env.install" -f "$PWD/compose.yaml")
+bash scripts/panel.sh start > "$evidence/web-start.log" 2>&1
+docker compose "${compose_args[@]}" exec -T panel node --input-type=module -e 'import assert from "node:assert/strict"; assert.match(process.env.PANEL_BUILD_REVISION,/^[0-9a-f]{40}$/);'
+queue_web_job() {
+  docker compose "${compose_args[@]}" exec -T panel node --input-type=module -e 'import {UpdateJobStore} from "./src/services/update-job-store.js"; const store=new UpdateJobStore({directory:"/data/.web-updates"}); store.heartbeat(); console.log(store.enqueue().id);'
+}
+web_job=$(queue_web_job)
+if ! bash scripts/web-update-agent.sh --once > "$evidence/web-success.log" 2>&1; then
+  tail -n 100 "$evidence/web-success.log" >&2
+  tail -n 100 ".web-update/$web_job.log" >&2
+  exit 1
+fi
+docker compose "${compose_args[@]}" exec -T panel node --input-type=module -e 'import assert from "node:assert/strict"; import {UpdateJobStore} from "./src/services/update-job-store.js"; assert.equal(new UpdateJobStore({directory:"/data/.web-updates"}).getStatus().job.status,"succeeded");'
+assert_running_pin
+assert_management local
+printf '%s\n' 'ok: web update queue and host worker complete a real backup, build and container restart'
+
+# Publish a broken Dockerfile only to the isolated upstream to force recovery.
+printf '\nRUN exit 1\n' >> Dockerfile
+command git add Dockerfile
+command git -c user.name='Web update fixture' -c user.email=fixture@example.invalid commit -qm 'Broken web upgrade fixture'
+command git push --quiet "$local_upstream" HEAD:refs/heads/main
+command git reset --hard "$source_revision" > /dev/null
+web_job=$(queue_web_job)
+# The build wrapper changes both live database content and the key after backup.
+# A skipped restore would now leave observable corruption and fail the checks.
+export WEB_TEST_REAL_DOCKER
+WEB_TEST_REAL_DOCKER=$(command -v docker)
+panel_container=$(docker compose "${compose_args[@]}" ps -q panel)
+export WEB_TEST_DATA_VOLUME WEB_TEST_KEY_VOLUME WEB_TEST_IMAGE WEB_TEST_MARKER
+WEB_TEST_DATA_VOLUME=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Name}}{{end}}{{end}}' "$panel_container")
+WEB_TEST_KEY_VOLUME=$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/run/panel-key"}}{{.Name}}{{end}}{{end}}' "$panel_container")
+WEB_TEST_IMAGE=$(sed -n 's/^PANEL_IMAGE=//p' .env.image)
+WEB_TEST_MARKER="$evidence/mutated-live-data"
+mkdir "$evidence/failing-docker"
+cat > "$evidence/failing-docker/docker" <<'DOCKER'
+#!/usr/bin/env bash
+set -eu
+if [[ ${1:-} == build ]]; then
+  "$WEB_TEST_REAL_DOCKER" run --rm --network none --read-only --cap-drop ALL --user 1000:1000 \
+    --mount "type=volume,src=$WEB_TEST_DATA_VOLUME,dst=/data" \
+    --mount "type=volume,src=$WEB_TEST_KEY_VOLUME,dst=/run/panel-key" \
+    --entrypoint node "$WEB_TEST_IMAGE" --input-type=module -e 'import {writeFileSync} from "node:fs"; import {DatabaseSync} from "node:sqlite"; const db=new DatabaseSync("/data/panel.sqlite"); db.exec("UPDATE upgrade_fixture SET value=\u0027changed-after-web-backup\u0027"); db.close(); writeFileSync("/data/panel.sqlite-wal","stale-wal"); writeFileSync("/data/panel.sqlite-shm","stale-shm"); writeFileSync("/run/panel-key/secret.key","changed-key-after-web-backup");'
+  printf '%s\n' mutated > "$WEB_TEST_MARKER"
+fi
+exec "$WEB_TEST_REAL_DOCKER" "$@"
+DOCKER
+chmod 700 "$evidence/failing-docker/docker"
+if ! PATH="$evidence/failing-docker:$PATH" bash scripts/web-update-agent.sh --once > "$evidence/web-rollback.log" 2>&1; then
+  tail -n 100 "$evidence/web-rollback.log" >&2
+  tail -n 100 ".web-update/$web_job.log" >&2
+  exit 1
+fi
+[[ -s "$WEB_TEST_MARKER" ]]
+[[ $(command git rev-parse HEAD) == "$source_revision" ]]
+docker compose "${compose_args[@]}" exec -T panel node --input-type=module -e 'import assert from "node:assert/strict"; import {UpdateJobStore} from "./src/services/update-job-store.js"; import {DatabaseSync} from "node:sqlite"; assert.equal(new UpdateJobStore({directory:"/data/.web-updates"}).getStatus().job.status,"rolled_back"); const db=new DatabaseSync("/data/panel.sqlite"); assert.equal(db.prepare("SELECT value FROM upgrade_fixture").get().value,"before-upgrade"); db.close();'
+docker compose "${compose_args[@]}" exec -T panel cat /run/panel-key/secret.key | cmp - "backups/web-$web_job/key/secret.key"
+assert_running_pin
+assert_management local
+printf '%s\n' 'ok: failed web build automatically restores the original commit, database, key and image'
 
 printf '%s\n' 'All real Docker upgrade checks passed.'

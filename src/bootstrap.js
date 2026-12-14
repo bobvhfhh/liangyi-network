@@ -42,9 +42,12 @@ import { ZonesController } from "./controllers/zones-controller.js";
 import { createApp } from "./app.js";
 import { createAboutController } from "./controllers/about-controller.js";
 import { AboutService } from "./services/about-service.js";
+import { UpdateJobStore } from "./services/update-job-store.js";
+import { dirname, join } from "node:path";
 
 export function createContainer(config, { logger = console } = {}) {
-  const aboutService = new AboutService();
+  const updateJobs = new UpdateJobStore({ directory: join(dirname(config.database.path), ".web-updates") });
+  const aboutService = new AboutService({ updateJobs });
   const aboutController = createAboutController({ aboutService });
   const persistentSecretService = new PersistentSecretService({
     externalSecret: config.database.secretKey,

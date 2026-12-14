@@ -1,10 +1,27 @@
 #!/usr/bin/env bash
 set -eu
 umask 077
+web_job=''
+if [[ $# == 2 && $1 == --web-job && $2 =~ ^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$ ]]; then
+  web_job=$2
+elif [[ $# != 0 ]]; then
+  printf '%s\n' '用法：bash scripts/upgrade.sh' >&2; exit 1
+fi
 unset COMPOSE_FILE COMPOSE_PROJECT_NAME COMPOSE_PROFILES COMPOSE_ENV_FILES
 project_root=$(git rev-parse --show-toplevel)
 cd "$project_root"
 fail() { printf '错误：%s\n' "$1" >&2; exit 1; }
+progress() { if [[ -n $web_job ]]; then web_update_bridge stage "$web_job" "$1"; fi; }
+if [[ -n $web_job ]]; then
+  source scripts/web-update-common.sh
+  [[ ! -d .install.lock ]] || fail '安装向导正在运行。'
+fi
+if command -v flock >/dev/null 2>&1; then
+  [[ ! -L .web-update ]] || fail '更新状态目录不能是符号链接。'
+  mkdir -p -m 700 .web-update
+  exec 8>.web-update/upgrade.lock
+  flock -n 8 || fail '另一个升级进程正在运行。'
+fi
 project_dir=$(pwd -P)
 digest=$(printf '%s' "$project_dir" | sha256sum) || fail '无法计算安装目录标识。'
 PANEL_INSTALL_OWNER=${digest%% *}
@@ -47,9 +64,11 @@ repo_remote=${origin_remote:-${publication_remote:-$other_repo_remote}}
 [ -n "$repo_remote" ] || fail '找不到指向 bobvhfhh/liangyi-network 的 Git 远端。'
 git fetch --quiet "$repo_remote" main || fail '无法获取两仪 main，请检查网络和仓库权限。'
 target_revision=$(git rev-parse --verify 'FETCH_HEAD^{commit}') || fail '无法识别两仪 main 的提交。'
+if [[ -n $web_job ]]; then printf '%s\n' "$target_revision" > ".web-update/$web_job.target"; fi
 git merge-base --is-ancestor HEAD "$target_revision" || fail '当前 main 不能快进到上游提交，请先检查本地提交。'
 docker compose "${compose_args[@]}" run --rm --no-deps --entrypoint /bin/sh panel -c 'test -z "${PANEL_SECRET_KEY:-}"' || fail '检测到内联 PANEL_SECRET_KEY 或无法检查 Compose 环境，请按 DEPLOYMENT.md 手动升级。'
 backup_dir="backups/$(date -u +%Y%m%d-%H%M%SZ)"
+if [[ -n $web_job ]]; then backup_dir="backups/web-$web_job"; fi
 [ ! -L backups ] || fail 'backups 不能是符号链接。'
 [ ! -e "$backup_dir" ] || fail '当前时间的备份目录已存在，请稍后重试。'
 (umask 077 && mkdir -p -m 700 "$backup_dir")
@@ -57,12 +76,17 @@ cp .env.image .env.image.previous
 cp .env.image "$backup_dir/.env.image"
 cp .env.install "$backup_dir/.env.install"
 chmod 600 .env.image.previous "$backup_dir/.env.image" "$backup_dir/.env.install"
+progress backing_up
+if [[ -n $web_job ]]; then touch ".web-update/$web_job.stopped"; fi
 bash scripts/panel.sh stop
 backup_uid=$(id -u)
 backup_gid=$(id -g)
 docker compose "${compose_args[@]}" run --rm --no-deps --user 0 --cap-add DAC_OVERRIDE --cap-add CHOWN --cap-add FOWNER --entrypoint /bin/sh -e BACKUP_UID="$backup_uid" -e BACKUP_GID="$backup_gid" -v "$PWD/$backup_dir:/backup" panel -c 'set -eu; data_dir=${DATA_DIR:-/data}; db_path=${SQLITE_PATH:-$data_dir/panel.sqlite}; key_path=${PANEL_SECRET_KEY_FILE:-${SECRET_KEY_PATH:-$data_dir/secret.key}}; test -s "$db_path"; test -s "$key_path"; mkdir -p /backup/data /backup/key; if [ -d "$data_dir" ]; then cp -a "$data_dir"/. /backup/data/; fi; cp -L "$db_path" /backup/data/panel.sqlite; for suffix in -wal -shm; do if [ -e "$db_path$suffix" ]; then cp -L "$db_path$suffix" "/backup/data/panel.sqlite$suffix"; fi; done; cp -L "$key_path" /backup/key/secret.key; test -s /backup/data/panel.sqlite; test -s /backup/key/secret.key; chown -R "$BACKUP_UID:$BACKUP_GID" /backup/data /backup/key; chmod -R go-rwx /backup/data /backup/key'
+if [[ -n $web_job ]]; then touch "$backup_dir/complete"; fi
 git merge --ff-only "$target_revision"
+progress building
 sh scripts/build-hardened.sh
 unset PANEL_IMAGE
+progress restarting
 bash scripts/panel.sh start
 bash scripts/panel.sh apply

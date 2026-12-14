@@ -51,6 +51,9 @@ jobs:
       - name: Test installation wizard
         run: bash test/installer.sh
 
+      - name: Test host updater systemd registration
+        run: bash test/systemd-updater.sh
+
       - name: Test upgrades with real Docker as a non-root user
         run: bash test/about-upgrade-docker.sh
 
@@ -139,6 +142,7 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: ${{ runner.temp }}/panel-image-context
+          build-args: PANEL_BUILD_REVISION=${{ github.sha }}
           network: none
           push: ${{ steps.image.outputs.push == 'true' }}
           platforms: linux/amd64,linux/arm64

@@ -138,3 +138,4 @@ if [[ $PANEL_INSTALL_MODE == local ]]; then
   printf '  ssh -N -L %s:127.0.0.1:%s SSH用户@服务器地址\n' "$PANEL_HTTPS_PORT" "$PANEL_HTTPS_PORT"
 fi
 printf '\n进入安装目录后：\n  bash scripts/panel.sh status   查看状态\n  bash scripts/panel.sh logs     查看日志\n  bash scripts/panel.sh restart  重启\n  bash scripts/panel.sh token    再次读取初始化口令\n'
+bash scripts/enable-web-updates.sh --auto

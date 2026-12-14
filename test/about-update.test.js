@@ -262,7 +262,7 @@ test("about routes reject unauthenticated requests", async () => {
   }
 });
 
-test("about view renders the current version, update status, and copyable command", (t) => {
+test("about view renders the current version and online update action", (t) => {
   const oldState = { ...state };
   t.after(() => Object.assign(state, oldState));
   Object.assign(state, {
@@ -285,7 +285,8 @@ test("about view renders the current version, update status, and copyable comman
 
   assert.match(app.innerHTML, /0\.1\.1-hardened\.14/);
   assert.match(app.innerHTML, /0\.1\.1-hardened\.15/);
-  assert.match(app.innerHTML, /data-copy-about-command/);
+  assert.match(app.innerHTML, /id="about-start-update"/);
+  assert.doesNotMatch(app.innerHTML, /复制命令|id="about-upgrade-command"/);
   state.about.error = "暂时无法检查更新";
   renderAboutView();
   assert.match(app.innerHTML, /暂时无法检查更新/);
