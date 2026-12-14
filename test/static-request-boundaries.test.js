@@ -48,3 +48,18 @@ test("static path validation retains encoded assets, traversal rejection and API
   assert.equal(unknownApi.status, 404);
   assert.match((await unknownApi.json()).error, /接口不存在/);
 });
+
+test("the speed page stylesheet is loaded directly and served as CSS through the application", async t => {
+  const origin = await startPanel(t);
+  const html = await (await fetch(origin)).text();
+  const stylesheet = html.match(/<link rel="stylesheet" href="(\.\/css\/features\/speed\.css\?[^" ]+)"/);
+  assert.ok(stylesheet, "speed controls need a direct stylesheet entry");
+  const response = await fetch(new URL(stylesheet[1], origin));
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("content-type"), /^text\/css/);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  const source = await response.text();
+  assert.match(source, /\.speed-layout/);
+  assert.match(source, /\.speed-fields-grid/);
+  assert.doesNotMatch(source, /<!doctype html>/i);
+});

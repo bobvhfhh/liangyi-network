@@ -1,10 +1,37 @@
 .speed-content {
-  width: min(100%, 1280px);
+  width: min(calc(100% - 64px), 1180px);
+}
+
+.speed-page-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  margin-bottom: 24px;
+}
+
+.speed-page-heading h2 {
+  font-size: 24px;
+  line-height: 1.35;
+}
+
+.speed-page-heading p,
+.speed-config-heading p {
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.speed-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.9fr) minmax(280px, 1fr);
+  align-items: start;
+  gap: 24px;
 }
 
 .speed-shell {
-  width: min(100%, 672px);
-  margin: 0 auto;
+  min-width: 0;
 }
 
 .speed-toolbar {
@@ -23,7 +50,70 @@
 .speed-config-card,
 .speed-state-card,
 .speed-complete-card {
-  padding: 16px;
+  padding: 28px;
+}
+
+.speed-config-heading {
+  margin-bottom: 28px;
+}
+
+.speed-config-heading h2,
+.speed-section-title {
+  font-size: 18px;
+  font-weight: 650;
+}
+
+.speed-section-title {
+  margin-bottom: 20px;
+}
+
+.speed-field-group {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.speed-field-group + .speed-field-group {
+  margin-top: 10px;
+  padding-top: 24px;
+  border-top: 1px solid var(--line);
+}
+
+.speed-field-group legend {
+  padding: 0;
+  margin-bottom: 16px;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--muted);
+}
+
+.speed-fields-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22px;
+}
+
+.speed-config-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  margin-top: 24px;
+  padding-top: 22px;
+  border-top: 1px solid var(--line);
+}
+
+.speed-config-footer > span {
+  max-width: 220px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--muted);
+}
+
+.speed-config-footer button {
+  height: 42px;
+  flex-shrink: 0;
 }
 
 .speed-gradient-title {
@@ -57,14 +147,14 @@
   color: var(--text);
   font-size: 14px;
   font-weight: 500;
-  line-height: 14px;
+  line-height: 20px;
 }
 
 .speed-field input,
 .speed-field select {
   width: 100%;
-  height: 36px;
-  margin-top: 4px;
+  height: 44px;
+  margin-top: 8px;
   border: 1px solid var(--line-strong);
   border-radius: 8px;
   outline: none;
@@ -95,11 +185,11 @@
 
 .speed-field small {
   display: block;
-  margin-top: 4px;
+  margin-top: 8px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 400;
-  line-height: 16px;
+  line-height: 1.7;
 }
 
 .speed-outline-button,
@@ -693,12 +783,11 @@
 }
 
 .speed-guide-card {
-  margin-top: 12px;
+  margin-top: 0;
   border: 1px solid var(--line);
   border-radius: 8px;
   background: var(--surface);
-  box-shadow: 0 4px 20px -2px rgb(104 113 130 / 0.08);
-  padding: 20px 24px 24px;
+  padding: 26px 24px;
 }
 
 .speed-guide-card h2 {
@@ -707,7 +796,7 @@
   gap: 8px;
   margin: 0 0 16px;
   color: var(--text);
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 600;
   line-height: 20px;
 }
@@ -719,8 +808,8 @@
 
 .speed-guide-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
+  grid-template-columns: 1fr;
+  gap: 24px;
 }
 
 .speed-guide-item {
@@ -732,39 +821,116 @@
 .speed-guide-item h3 {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 10px;
   margin: 0;
   color: var(--text);
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 600;
-  line-height: 16px;
+  line-height: 22px;
 }
 
 .speed-guide-item h3 span {
   display: inline-grid;
-  width: 16px;
-  height: 16px;
-  flex: 0 0 16px;
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
   place-items: center;
   border-radius: 999px;
   background: rgb(67 119 232 / 0.1);
   color: var(--blue);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 600;
   line-height: 1;
 }
 
 .speed-guide-item p {
-  margin: 0;
+  margin: 0 0 0 32px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 400;
-  line-height: 1.35;
+  line-height: 1.8;
+}
+
+.speed-examples {
+  margin-top: 26px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.speed-examples summary {
+  cursor: pointer;
+  color: var(--blue);
+  line-height: 1.7;
+}
+
+.speed-example-content {
+  color: var(--muted);
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+
+.speed-example-content p:last-child {
+  margin-bottom: 0;
+}
+
+@media (min-width: 901px) and (max-width: 1250px) {
+  .speed-layout {
+    grid-template-columns: minmax(0, 1.5fr) minmax(240px, 1fr);
+    gap: 18px;
+  }
+
+  .speed-fields-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .speed-config-footer {
+    align-items: stretch;
+    flex-direction: column;
+  }
+}
+
+@media (min-width: 901px) and (max-width: 1120px) {
+  body:has(.speed-content) {
+    min-width: 0;
+  }
+
+  .speed-layout {
+    grid-template-columns: 1fr;
+  }
 }
 
 @media (max-width: 900px) {
   .speed-content {
     width: auto;
+  }
+
+  .speed-layout,
+  .speed-fields-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .speed-page-heading {
+    align-items: flex-start;
+    margin-bottom: 20px;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .speed-config-card,
+  .speed-state-card,
+  .speed-complete-card {
+    padding: 22px 18px;
+  }
+
+  .speed-config-footer {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+  }
+
+  .speed-config-footer > span {
+    max-width: none;
   }
 
   .speed-toolbar,

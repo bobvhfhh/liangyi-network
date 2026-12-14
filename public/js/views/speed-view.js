@@ -24,19 +24,21 @@ function renderSpeedConfigStep() {
 
   return `
     <form class="speed-card speed-config-card" id="speed-form">
-      <h2 class="speed-gradient-title">一键加速域名配置</h2>
+      <header class="speed-config-heading"><h2>配置加速</h2><p>填入访问入口、源站和加速线路，下一步确认后再部署。</p></header>
       <div class="speed-form-stack">
+        <fieldset class="speed-field-group"><legend>访问与源站</legend><div class="speed-fields-grid">
         <label class="speed-field" for="accessDomain">
           <span>访问域名</span>
           <input
             id="accessDomain"
             name="accessDomain"
             type="text"
-            placeholder="www.xx.com"
+            placeholder="www.example.com"
             value="${escapeHtml(form.accessDomain || "")}"
             autocomplete="off"
+            required
           />
-          <small>访问者将使用此域名访问您的内容</small>
+          <small>用户访问的域名，需属于当前 Cloudflare 账号。</small>
         </label>
 
         <label class="speed-field" for="targetDomain">
@@ -45,15 +47,17 @@ function renderSpeedConfigStep() {
             id="targetDomain"
             name="targetDomain"
             type="text"
-            placeholder="jiasu.xx.com"
+            placeholder="origin.example.com"
             value="${escapeHtml(form.targetDomain || "")}"
             autocomplete="off"
+            required
           />
-          <small>你需要加速的网站</small>
+          <small>实际提供网站内容的主机名。</small>
         </label>
-
+        </div></fieldset>
+        <fieldset class="speed-field-group"><legend>加速线路</legend><div class="speed-fields-grid">
         <label class="speed-field" for="fallbackOrigin">
-          <span>自有回退源域名</span>
+          <span>自有回退源</span>
           <input
             id="fallbackOrigin"
             name="fallbackOrigin"
@@ -63,26 +67,23 @@ function renderSpeedConfigStep() {
             autocomplete="off"
             required
           />
-          <small>请先在当前 Zone 创建此域名的 A、AAAA 或 CNAME 记录并开启 Cloudflare 代理；部署会将其设为 SaaS 回退源</small>
+          <small>同一 Zone 内已开启代理的主机名，将设为 SaaS 回退源。</small>
         </label>
-
-        <p class="speed-field">缓存请在域名缓存设置或页面规则中配置。</p>
-
         <label class="speed-field" for="optimizedDomain">
           <span>优选域名</span>
           <input
             id="optimizedDomain"
             name="optimizedDomain"
             type="text"
-            placeholder="填写自己信任的优选域名"
+            placeholder="选择的优选主机名"
             value="${escapeHtml(form.optimizedDomain || "")}"
             autocomplete="off"
             required
           />
-          <small>访问域名的 CNAME 将指向这里，该域名运营者控制后续解析。请填写自己信任的域名</small>
+          <small>访问域名的 CNAME 将指向这里；该域名运营者控制后续解析。</small>
         </label>
-
-        <button class="speed-gradient-button speed-full-button" type="submit">配置完成</button>
+        </div></fieldset>
+        <footer class="speed-config-footer"><span>先核对配置，确认后才会修改 Cloudflare。</span><button class="speed-primary-button" type="submit">下一步：确认配置</button></footer>
       </div>
     </form>
   `;
@@ -119,7 +120,7 @@ function renderSpeedDeployStep() {
 
   return `
     <section class="speed-card speed-state-card speed-deploy-card">
-      <h2 class="speed-gradient-title">准备部署</h2>
+      <h2 class="speed-section-title">确认加速配置</h2>
       <div class="speed-deploy-stack">
         <div class="speed-summary-box">
           <h3>配置摘要</h3>
@@ -319,24 +320,19 @@ function renderSpeedDomainsDialog() {
 function renderSpeedUsageGuide() {
   const items = [
     {
-      title: "准备自有回退源与优选域名",
+      title: "准备回退源",
       text:
-        '先在访问域名所属 Zone 创建自有回退源的 A、AAAA 或 CNAME 记录，并开启 Cloudflare 代理。填写完整回退源主机名和自己信任的优选域名；访问域名的 CNAME 会指向所填优选域名，其运营者控制后续解析。',
+        '在访问域名所属 Zone 创建回退源的 A、AAAA 或 CNAME 记录，并开启 Cloudflare 代理。',
     },
     {
-      title: "加速自己的网站",
+      title: "填写四个主机名",
       text:
-        '假如你的服务器ip是1.1.1.1，你希望用www.xx.com访问你的网站并加速，那么需要先删除www.xx.com的A纪录，然后用其它域名指向该服务器，比如给jiasu.xx.com添加A纪录1.1.1.1，然后再将jiasu.xx.com填写在"源站域名"，将www.xx.com填写在"访问域名"，这样你的www.xx.com就被加速了。',
+        '访问域名是对外入口，源站域名提供内容；回退源用于 SaaS，优选域名用于访问入口的 CNAME。',
     },
     {
-      title: "加速别人的网站",
+      title: "确认并部署",
       text:
-        '比如www.cc.com这个网站大陆访问不了或者说访问很慢，你就把www.cc.com填写在"源站域名"处，然后在访问域名填写任意你自己的域名，比如cc.xx.com(无须在DNS处创建)，填写在访问域名，这样你就能够通过cc.xx.com访问被墙或者速度很慢的www.cc.com',
-    },
-    {
-      title: "缓存使用说明",
-      text:
-        '企业官网、博客等静态内容可在域名缓存设置或页面规则中配置缓存时间，以加快加载并节省服务器带宽。论坛、电商、聊天系统等实时或个性化页面，应通过缓存设置或页面规则跳过缓存，避免内容错乱、旧数据或隐私泄露。',
+        '核对摘要后开始加速。部署会把整个 Zone 的 SSL 设为严格模式，并更新 SaaS 回退源。',
     },
   ];
 
@@ -344,7 +340,7 @@ function renderSpeedUsageGuide() {
     <section class="speed-guide-card" aria-labelledby="speed-guide-title">
       <h2 id="speed-guide-title">
         <span>${icon("shield")}</span>
-        使用前必看
+        配置说明
       </h2>
       <div class="speed-guide-grid">
         ${items
@@ -361,6 +357,7 @@ function renderSpeedUsageGuide() {
           )
           .join("")}
       </div>
+      <details class="speed-examples"><summary>查看填写示例与缓存说明</summary><div class="speed-example-content"><p>例如：访问域名填 <code>www.example.com</code>，源站填 <code>origin.example.com</code>，回退源填 <code>fallback.example.com</code>；优选域名填写已选定的线路主机名。源站和回退源需先具备正确的 DNS 配置。</p><p>访问域名已有的 A、AAAA 或 CNAME 记录若发生冲突，请先核对再调整。缓存可在“域名管理”的缓存设置或页面规则中配置，登录、购物车等个性化页面应跳过缓存。</p></div></details>
     </section>
   `;
 }
@@ -368,17 +365,14 @@ function renderSpeedUsageGuide() {
 export function renderSpeedView() {
   renderShell(`
     <section class="content speed-content">
+      <header class="speed-page-heading"><div><h2>一键加速</h2><p>配置域名入口与 SaaS 加速线路。</p></div><button class="speed-outline-button" type="button" id="speed-open-domains">${icon("grid")} 已加速域名</button></header>
+      <div class="speed-layout">
       <div class="speed-shell">
-        <div class="speed-toolbar">
-          <button class="speed-outline-button speed-toolbar-button" type="button" id="speed-open-domains">
-            <span>${icon("grid")}</span>
-            查看已加速的域名
-          </button>
-        </div>
         ${renderSpeedNotice()}
         ${renderSpeedStep()}
       </div>
       ${renderSpeedUsageGuide()}
+      </div>
       ${renderSpeedDomainsDialog()}
     </section>
   `);

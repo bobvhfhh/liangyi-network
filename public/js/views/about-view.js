@@ -2,19 +2,20 @@ import { icon } from "../icons.js";
 import { state } from "../state.js";
 import { escapeHtml } from "../utils.js";
 import { renderShell } from "./shell-view.js";
+import { formatReleaseVersion } from "../version-format.js";
 
 export function renderAboutView() {
   const about = state.about;
   const current = about.current || {};
   const update = about.update || {};
   const updateMessage = update.updateAvailable
-    ? update.updateReason === "source" ? "发现代码更新（版本号相同）" : `发现新版本 ${escapeHtml(update.latestVersion || "")}`
+    ? update.updateReason === "source" ? "发现代码更新（版本号相同）" : `发现新版本 ${escapeHtml(formatReleaseVersion(update.latestVersion || ""))}`
     : update.latestVersion
       ? update.versionRelation === "ahead"
-        ? `当前版本高于上游版本（${escapeHtml(update.latestVersion)}）`
-        : `当前已是最新版本（${escapeHtml(update.latestVersion)}）`
+        ? `当前版本高于上游版本（${escapeHtml(formatReleaseVersion(update.latestVersion))}）`
+        : `当前已是最新版本（${escapeHtml(formatReleaseVersion(update.latestVersion))}）`
       : "尚未检查最新版本";
-  const currentVersion = current.version || (about.loading ? "读取中…" : about.error ? "读取失败" : "—");
+  const currentVersion = formatReleaseVersion(current.version) || (about.loading ? "读取中…" : about.error ? "读取失败" : "—");
   const updater = about.updater || current.updater || {};
   const job = updater.job;
   const running = ["queued", "running"].includes(job?.status);
