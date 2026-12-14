@@ -48,9 +48,8 @@ export -f git
 
 node --input-type=module - "$source_dir" "$evidence" <<'NODE'
 import { readFileSync, writeFileSync } from "node:fs";
-import { pathToFileURL } from "node:url";
 const [source, output] = process.argv.slice(2);
-const { upgradeCommand } = await import(pathToFileURL(`${source}/src/services/about-service.js`));
+const upgradeCommand = readFileSync(`${source}/scripts/upgrade.sh`, "utf8");
 writeFileSync(`${output}/about-upgrade.sh`, `${upgradeCommand}\n`);
 const blocks = [...readFileSync(`${source}/DEPLOYMENT.md`, "utf8").replaceAll("\r\n", "\n").matchAll(/```bash\n([\s\S]*?)```/g)].map((match) => match[1]);
 const upgrades = blocks.filter((block) => block.includes("git ls-files -- compose.override"));

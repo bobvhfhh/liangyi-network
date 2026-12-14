@@ -1,7 +1,7 @@
 import { HttpError } from "../../lib/http-error.js";
 import { invalidResponse } from "./contracts.js";
 
-export async function requestJson(fetchImpl, url, options, requestTimeoutMs) {
+export async function requestJson(fetchImpl, url, options, requestTimeoutMs, statusMessages = {}) {
   const controller = new AbortController();
   let timer;
   const timeout = new Promise((_, reject) => {
@@ -33,7 +33,7 @@ export async function requestJson(fetchImpl, url, options, requestTimeoutMs) {
       if (!complete) cancel();
       reader.releaseLock();
     }
-    if (!response.ok) throw new HttpError(502, `服务商请求失败（HTTP ${response.status}）`);
+    if (!response.ok) throw new HttpError(502, statusMessages[response.status] || `服务商请求失败（HTTP ${response.status}）`);
     let data;
     try { data = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks))); } catch { throw invalidResponse(); }
     if (!data || typeof data !== "object" || Array.isArray(data)) throw invalidResponse();

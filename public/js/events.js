@@ -58,6 +58,7 @@ export function bindEvents(actions) {
   document.querySelectorAll("[data-saas-copy]").forEach((button) => button.addEventListener("click", () => actions.copySaasTarget(button.dataset.saasCopy)));
   document.querySelector("#provider-account")?.addEventListener("change", actions.changeProviderAccount);
   document.querySelector("#provider-type")?.addEventListener("change", actions.changeProviderType);
+  document.querySelector("#provider-connection > summary")?.addEventListener("click", actions.toggleProviderConnection);
   document.querySelector("#provider-account-form")?.addEventListener("submit", actions.submitProviderAccount);
   document.querySelector("#provider-refresh")?.addEventListener("click", actions.loadFreeDomains);
   document.querySelector("#provider-disconnect")?.addEventListener("click", actions.disconnectProviderAccount);

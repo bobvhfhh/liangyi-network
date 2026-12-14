@@ -26,7 +26,7 @@ git clone --depth 1 --branch main https://github.com/bobvhfhh/liangyi-network.gi
 
 打开显示的地址，输入初始化口令，创建管理员、绑定身份验证器的 **TOTP**，再填写 Cloudflare **API Token** 即可使用。[DNS 最小权限设置见下方](#cloudflare-最小权限)。
 
-安装中断后，保留原目录，在该目录内运行 `bash scripts/install.sh` 继续；仍在 clone 时的父目录则运行 `bash liangyi-network/scripts/install.sh`。已有安装的更新与从旧名 `baize-network-hardened` 升级，按[升级说明](./DEPLOYMENT.md#升级与回退)在原安装目录操作。若当前安装版本还没有“关于与更新”页面，首次升级请使用该文档中的手动 Compose 步骤；升级完成后即可从页面复制后续命令。
+安装中断后，保留原目录，在该目录内运行 `bash scripts/install.sh` 继续；仍在 clone 时的父目录则运行 `bash liangyi-network/scripts/install.sh`。已有安装的更新与从旧名 `baize-network-hardened` 升级，按[升级说明](./DEPLOYMENT.md#升级与回退)在原安装目录操作。若当前安装版本还没有 `scripts/upgrade.sh`，首次升级请使用该文档中的手动 Compose 步骤；升级完成后即可从页面复制后续命令。
 
 ## 功能
 
@@ -37,7 +37,7 @@ git clone --depth 1 --branch main https://github.com/bobvhfhh/liangyi-network.gi
 - **Workers 与开发资源**：管理 Worker 脚本、路由、自定义域、绑定、Secrets、定时任务，以及 Pages、D1、R2、KV、Tunnels 和 Worker 模板。
 - **SaaS 加速与 Worker 优选**：显式选择优选域名，SaaS 加速需填写经过校验的自有回退源。
 - **SaaS 优选管理**：独立管理回退源、开启代理的 CNAME 入口和自定义主机名，展示域名所有权、HTTP/TXT 证书验证及实际状态。
-- **服务商域名**：DNSHE 与 Gname 同步已有域名和到期时间，管理 DNS；DigitalPlat 使用手动清单，关联当前 Cloudflare 账号中的同名 Zone。
+- **服务商域名**：DNSHE 管理已有域名及 DNS；DigitalPlat 使用 API Token 同步域名、到期日与名称服务器，可关联 Cloudflare Zone。
 - **数据与历史**：SQLite 持久化、scrypt 密码哈希、AES-256-GCM 敏感字段加密和管理操作结果记录。
 
 D1 SQL 控制台默认关闭，显式设置 `ENABLE_D1_SQL_CONSOLE=true` 后默认只允许单条 SELECT/WITH 查询；写入还需 `ENABLE_D1_SQL_MUTATIONS=true`。R2 对象与 KV 值通过文本编辑器读写。
@@ -146,18 +146,17 @@ SaaS 一键加速还需要满足以下条件：
 | 服务商 | 连接凭据 | 可用操作 |
 | --- | --- | --- |
 | DNSHE | 后台 API Management 创建的 API Key、API Secret | 同步已有域名和到期时间，管理 A、AAAA、CNAME、TXT、MX 记录 |
-| Gname | API 管理的 APPID、APPKEY，按后台要求授权服务器出口 IP | 同步已有域名和到期时间，管理 A、CNAME、TXT、MX 记录 |
-| DigitalPlat | 无需凭据 | 手动维护域名、到期日期、名称服务器，关联 Cloudflare Zone |
+| DigitalPlat | 在 DigitalPlat 后台创建具备域名读取权限的 API Token | 自动同步域名、到期日、名称服务器，关联 Cloudflare Zone |
 
-凭据加密保存于服务端 SQLite。选择连接后刷新域名，点击“管理 DNS”读取并编辑记录；失败保存保留记录草稿。DNS 写入所选服务商，若已把名称服务器委派给 Cloudflare，应通过同名域名的“Cloudflare DNS”入口管理生效记录。Gname 列表未提供 TTL 时，编辑表单默认使用 600 秒；新增非 MX 记录使用 600 秒，新增 MX 记录使用 1–600 秒，编辑记录允许 1–86400 秒。
+凭据加密保存于服务端 SQLite。选择连接后刷新域名，点击“管理 DNS”读取并编辑记录；失败保存保留记录草稿。DNS 写入所选服务商，若已把名称服务器委派给 Cloudflare，应通过同名域名的“Cloudflare DNS”入口管理生效记录。
 
-DigitalPlat 的[公开说明](https://github.com/DigitalPlatDev/FreeDomain/blob/main/documents/tutorial/platform/1.6-api-overview.md)将实际 API 契约放在登录后台，因此当前提供手动清单。接入自动同步需要该账号后台的 API Documentation。移除连接只清理面板中的连接和手动清单，已注册域名与远端 DNS 继续保留。
+DigitalPlat 使用固定官方地址 `https://domain-api.digitalplat.org/api/v1/domains`，通过 `Authorization: Bearer` 认证读取域名清单。域名解析由实际 DNS 托管商管理。旧版本的手动清单继续保留，可添加新的 API 连接同步官方数据。移除连接只清理面板中的连接和手动清单，已注册域名与远端 DNS 继续保留。
 
-接口依据：[DNSHE API](https://github.com/dnshe/DNSHE-FreeDomains/blob/main/docs/api.md)、[Gname API](https://apidoc.gname.club/zh-cn/2083398m0)、[Cloudflare for SaaS](https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/start/getting-started/)。
+接口依据：[DNSHE API](https://github.com/dnshe/DNSHE-FreeDomains/blob/main/docs/api.md)、[DigitalPlat 官方 API 说明](https://github.com/DigitalPlatDev/FreeDomain/blob/main/documents/tutorial/platform/1.6-api-overview.md)、[Cloudflare for SaaS](https://developers.cloudflare.com/cloudflare-for-platforms/cloudflare-for-saas/start/getting-started/)。
 
 ### 现有安装更新
 
-安装向导部署后，在“关于与更新”页面复制升级命令。命令会检查当前目录、`main` 分支、工作区状态和指向两仪仓库的 Git 远端；确认可以快进后，停止面板并备份数据库、正在使用的密钥及安装配置，再构建和启动新版本。远端名可以是 `origin` 或 `publication`。
+安装向导部署后，在原安装目录运行 `bash scripts/upgrade.sh`，也可在“关于与更新”页面复制这一行命令。命令会检查当前目录、`main` 分支、工作区状态和指向两仪仓库的 Git 远端；确认可以快进后，停止面板并备份数据库、正在使用的密钥及安装配置，再构建和启动新版本。远端名可以是 `origin` 或 `publication`。
 
 该命令适用于安装向导部署。手动 Compose 部署请按 [DEPLOYMENT.md 的升级步骤](./DEPLOYMENT.md#升级与回退)执行，并保留原部署的 Compose 项目名、配置文件和环境参数。
 

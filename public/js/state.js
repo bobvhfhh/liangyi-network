@@ -293,7 +293,7 @@ export function createProviderRecordDraft() {
   return { id: "", type: "A", name: "@", content: "", ttl: "600", priority: "10" };
 }
 function createFreeDomainsState() {
-  return { accounts: [], accountId: "", domains: [], domainName: "", records: [], loaded: false, recordsLoaded: false, loading: false, saving: false, notice: "", accountProvider: "dnshe", accountNameDraft: "", importDraft: { name: "", expiresAt: "", nameServers: "" }, recordDraft: createProviderRecordDraft() };
+  return { accounts: [], accountId: "", domains: [], domainName: "", records: [], loaded: false, recordsLoaded: false, loading: false, saving: false, notice: "", accountProvider: "dnshe", accountFormOpen: null, accountNameDraft: "", importDraft: { name: "", expiresAt: "", nameServers: "" }, recordDraft: createProviderRecordDraft() };
 }
 
 export function invalidateDomainToolsView() {

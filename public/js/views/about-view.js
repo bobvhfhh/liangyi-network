@@ -31,7 +31,7 @@ export function renderAboutView() {
         <div class="about-toolbar">
           <div>
             <h3>版本信息</h3>
-            <p>页面只检查版本并提供命令，不会直接修改服务器文件或重启服务。</p>
+            <p>查看已安装的版本，检查是否有新版本可用。</p>
           </div>
           <button class="primary-button" id="about-check-update" type="button" ${about.loading || about.checking ? "disabled" : ""}>
             ${icon("refresh")} ${about.checking ? "检查中…" : "检查更新"}
@@ -49,7 +49,7 @@ export function renderAboutView() {
         <div class="about-toolbar">
           <div>
             <h3>升级命令</h3>
-            <p>请在服务器的 Bash 终端运行此命令。它适用于默认安装向导部署：先核对干净的 main 分支和两仪仓库远端，再停止面板、备份数据库与密钥，最后构建并启动。自定义 Compose、手动部署或主机密钥挂载请按 <a href="https://github.com/bobvhfhh/liangyi-network/blob/main/DEPLOYMENT.md#升级与回退" target="_blank" rel="noreferrer">DEPLOYMENT.md</a> 操作。</p>
+            <p>在服务器原安装目录执行。脚本会检查配置、备份数据与密钥，再更新并重启。适用于安装向导部署；自定义 Compose 请按 <a href="https://github.com/bobvhfhh/liangyi-network/blob/main/DEPLOYMENT.md#升级与回退" target="_blank" rel="noreferrer">DEPLOYMENT.md</a> 操作。</p>
           </div>
           <button class="ghost-button" id="about-copy-command" data-copy-about-command type="button" ${current.upgradeCommand ? "" : "disabled"}>
             ${icon("copy")} 复制命令

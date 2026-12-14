@@ -1,7 +1,4 @@
-export const githubIssueUrl = "https://github.com/bobvhfhh/liangyi-network/issues/new";
-
 export const navItems = [
-  ["about", "settings", "关于与更新"],
   ["domain", "globe", "域名管理"],
   ["speed", "zap", "一键加速"],
   ["saas", "shield", "SaaS优选"],
@@ -15,7 +12,7 @@ export const navItems = [
   ["kv", "key", "Workers KV"],
   ["templates", "code", "Worker 模板库"],
   ["tunnels", "network", "Cloudflare Tunnels"],
-  ["needs", "message", "需求开发"],
+  ["about", "settings", "关于与更新"],
 ];
 
 export const navFeatureMeta = {
@@ -96,12 +93,6 @@ export const navFeatureMeta = {
     description: "创建 Tunnel，管理连接器状态和公网入口规则。",
     badge: "Tunnel",
     fields: ["Tunnel 名称", "连接器", "公网主机名", "访问服务"],
-  },
-  needs: {
-    title: "需求开发",
-    description: "提交功能需求、Bug 报告或建议，跟踪处理状态。",
-    badge: "Feedback",
-    fields: ["反馈类型", "标题", "详细描述", "联系方式"],
   },
 };
 

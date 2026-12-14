@@ -235,3 +235,35 @@
     justify-content: start;
   }
 }
+
+
+@media (max-width: 600px) {
+  .topbar {
+    height: auto;
+    padding: 16px 20px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+  }
+
+  .title-wrap h1,
+  .logout {
+    white-space: nowrap;
+  }
+
+  .topbar-actions {
+    justify-content: space-between;
+    gap: 18px;
+  }
+
+  .account-tools {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .account-switcher {
+    flex: 1;
+    min-width: 0;
+    max-width: none;
+  }
+}
