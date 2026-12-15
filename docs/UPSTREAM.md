@@ -8,7 +8,7 @@
 | 复刻基线分支 | `main` |
 | 复刻基线提交 | [`9ec46c492c9a6053019ad5529fa63b96d628b97d`](https://github.com/baize-projects/network/commit/9ec46c492c9a6053019ad5529fa63b96d628b97d) |
 | 本仓库 | <https://github.com/bobvhfhh/liangyi-network> |
-| 当前版本 | 1.1（发布元数据为 `1.1.0`，兼容旧版更新检查） |
+| 当前版本 | 1.2（发布元数据为 `1.2.0`，兼容旧版更新检查） |
 | 许可证 | [MIT](../LICENSE)，保留 `Copyright (c) 2026 heichi233` |
 
 仓库保留上述基线及其之前的 Git 提交历史。基线提交中的面板功能、前端资源与原始设计来自上游。当前界面使用“两仪”品牌和本地太极图标，README 截图由本仓库的界面与模拟数据重新生成，图标授权见[图片说明](./ASSETS.md)。

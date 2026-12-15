@@ -14,9 +14,19 @@ while (( $# )); do
     *) exit 1 ;;
   esac
 done
-unavailable() { if [[ $auto == true ]]; then exit 0; fi; printf '%s\n' "$1" >&2; exit 1; }
-setup_failed() { printf '%s\n' '网页更新进程未能启用，面板仍可使用；请查看 systemd 日志后重新启用。' >&2; if [[ $auto == true ]]; then exit 0; fi; exit 1; }
-[[ ${PANEL_SKIP_WEB_UPDATER_SETUP:-} != 1 ]] || unavailable '已配置跳过网页更新进程。'
+unavailable() { printf '%s\n' "$1" >&2; if [[ $auto == true ]]; then exit 0; fi; exit 1; }
+setup_failed() {
+  if [[ -n ${unit:-} && ${already_running:-false} == true ]]; then
+    printf '%s\n' '网页更新服务已运行但尚未就绪。先确认没有正在进行的更新，再重启后台服务：' >&2
+    printf '  sudo systemctl restart %s\n  sudo journalctl --no-pager -u %s -n 40\n' "$unit" "$unit" >&2
+    printf '%s\n' '若面板已停止，请先在原安装目录运行 bash scripts/panel.sh start。' >&2
+  else
+    printf '%s\n' '网页更新服务尚未就绪，面板仍可使用。请在原安装目录执行：sudo bash scripts/enable-web-updates.sh' >&2
+  fi
+  if [[ -n ${unit:-} ]]; then systemctl status --no-pager --lines=12 "$unit" >&2 || :; fi
+  if [[ $auto == true ]]; then exit 0; fi; exit 1
+}
+if [[ ${PANEL_SKIP_WEB_UPDATER_SETUP:-} == 1 ]]; then exit 0; fi
 [[ -f .env.install && -f src/services/update-job-store.js ]] || unavailable '网页更新仅支持已完成的安装向导部署。'
 [[ -d /run/systemd/system ]] && command -v systemctl >/dev/null && command -v flock >/dev/null \
   || unavailable '网页更新需要运行 systemd 的 Linux 服务器和 flock。'
@@ -67,5 +77,17 @@ UNIT
 install -m 0644 "$temporary" "/etc/systemd/system/$unit" || setup_failed
 systemctl daemon-reload || setup_failed
 systemd-analyze verify "/etc/systemd/system/$unit" || setup_failed
+already_running=false
+if systemctl is-active --quiet "$unit"; then already_running=true; fi
 systemctl enable --now "$unit" || setup_failed
-printf '网页更新进程已启用：%s\n' "$unit"
+# During a web update this unit is waiting for panel.sh to return; do not wait
+# for its next idle heartbeat from inside that same process.
+if [[ $auto == true && $already_running == true ]]; then exit 0; fi
+for attempt in {1..20}; do
+  if systemctl is-active --quiet "$unit" && bash scripts/web-update-ready.sh >/dev/null 2>&1; then
+    printf '网页更新服务已就绪：%s\n' "$unit"
+    exit 0
+  fi
+  sleep 1
+done
+setup_failed

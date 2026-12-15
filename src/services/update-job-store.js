@@ -93,6 +93,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const [operation, id, value, ...extra] = process.argv.slice(2);
   if (extra.length) throw new Error("Unexpected update arguments");
   if (operation === "heartbeat" && !id) store.heartbeat();
+  else if (operation === "ready" && !id) { if (!store.getStatus().available) process.exitCode = 1; }
   else if (operation === "claim" && !id) { const job = store.claim(); if (job) console.log(job.id); }
   else if (operation === "poll" && !id) { store.heartbeat(); const job = store.claim(); if (job) console.log(job.id); }
   else if (operation === "active" && !id) { const job = store.read("active"); if (job) console.log(store.validate(job).id); }
